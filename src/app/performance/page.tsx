@@ -3,7 +3,7 @@ import { PAGE_WIDTH } from "@/lib/page-width";
 import { InfoNote } from "@/components/info-note";
 import { formatDisplayDate } from "@/lib/date-range";
 import { performanceData, type CampaignSnapshot } from "@/lib/performance";
-import { StartNowChart, type StartNowRow } from "@/components/performance-charts";
+import { StartNowChart, TileTrend, type StartNowRow, type TileTrendPoint } from "@/components/performance-charts";
 
 export const dynamic = "force-dynamic";
 
@@ -25,12 +25,25 @@ function Points({ value }: { value: number | null }) {
   );
 }
 
-function Tile({ label, value, sub }: { label: string; value: React.ReactNode; sub: React.ReactNode }) {
+function Tile({
+  label,
+  value,
+  sub,
+  trend,
+  unit,
+}: {
+  label: string;
+  value: React.ReactNode;
+  sub: React.ReactNode;
+  trend: TileTrendPoint[];
+  unit: "%" | "pts";
+}) {
   return (
-    <div className={card}>
+    <div className={`${card} flex flex-col`}>
       <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{label}</div>
       <div className="mt-1 text-3xl font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">{value}</div>
-      <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{sub}</div>
+      <div className="mt-1 flex-1 text-xs text-zinc-500 dark:text-zinc-400">{sub}</div>
+      <TileTrend points={trend} unit={unit} />
     </div>
   );
 }
@@ -39,7 +52,7 @@ type Live = CampaignSnapshot & { latest: NonNullable<CampaignSnapshot["latest"]>
 
 export default async function PerformancePage() {
   await requireTeamPage();
-  const { campaigns, averages: a } = await performanceData();
+  const { campaigns, averages: a, trends } = await performanceData();
 
   // Highest visibility first; campaigns without a Live Search yet at the end.
   const sorted = [...campaigns].sort((x, y) => (y.latest?.visibilityPct ?? -1) - (x.latest?.visibilityPct ?? -1));
@@ -80,7 +93,9 @@ export default async function PerformancePage() {
           site. Its start is the client&apos;s first imported benchmark (its ISA), the comparison reports use by default,
           or its first Live Search when it has no benchmark. Citing your site counts answers whose sources include a page
           on the client&apos;s site or that write its address, as on the Citations tab; own pages are the different pages
-          of the client&apos;s site among those sources. Averages give every campaign the same weight.
+          of the client&apos;s site among those sources. Averages give every campaign the same weight. Each tile&apos;s
+          line shows the last 12 months: every campaign counts with its latest figure by the end of each month, from its
+          benchmarks, update points and Live Searches, so early months average fewer campaigns.
         </InfoNote>
 
         <section className="mb-10">
@@ -90,6 +105,8 @@ export default async function PerformancePage() {
               label="Average visibility"
               value={pct(a.visibilityNow)}
               sub={`Latest Live Search of ${a.withLive} campaign${a.withLive === 1 ? "" : "s"}`}
+              trend={trends.visibility}
+              unit="%"
             />
             <Tile
               label="Average change since start"
@@ -99,12 +116,22 @@ export default async function PerformancePage() {
                   ? `${a.up} of ${a.withChange} campaigns above their start (average start ${pct(a.visibilityStart)})`
                   : "No campaign has a start and a Live Search yet"
               }
+              trend={trends.change}
+              unit="pts"
             />
-            <Tile label="Average top 3" value={pct(a.top3Pct)} sub="Share of answers ranking the client in the top 3" />
+            <Tile
+              label="Average top 3"
+              value={pct(a.top3Pct)}
+              sub="Share of answers ranking the client in the top 3"
+              trend={trends.top3}
+              unit="%"
+            />
             <Tile
               label="Average citing your site"
               value={pct(a.citingPct)}
               sub={`Share of answers citing the client's site; ${a.ownPages.toLocaleString()} client pages cited across ${a.withCitations} campaign${a.withCitations === 1 ? "" : "s"}`}
+              trend={trends.citing}
+              unit="%"
             />
           </div>
 

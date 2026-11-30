@@ -880,7 +880,7 @@ export async function buildMonthlyReportData(
  */
 type BenchmarkPromptRow = { platform: string | null; position: number | null; visibilityPct: number | null };
 
-function benchmarkPromptFigures(
+export function benchmarkPromptFigures(
   ownVisibilityPct: number | null,
   prompts: BenchmarkPromptRow[],
   stated: { rank1Count: number | null; top3Pct: number | null },

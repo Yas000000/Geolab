@@ -1,12 +1,13 @@
 import { prisma } from "@/lib/prisma";
 import { isLiveSearchModel, siteDomain, summarizeCitations } from "@/lib/citations";
-import { scoreMetrics, type ScoreMetrics } from "@/lib/monthly-report";
+import { benchmarkPromptFigures, scoreMetrics, type ScoreMetrics } from "@/lib/monthly-report";
 
 // The Performance page (team only): where every active campaign stands, from its latest
 // Live Search, against where it started, plus averages across all of them (the user's
-// request, 2026-11-30). Scores use the reports' own formulas (scoreMetrics) and citations
-// the Citations tab's (summarizeCitations); "start" is the comparison reports use by
-// default: the client's first imported benchmark (its ISA), else its first Live Search.
+// request, 2026-11-30). Scores use the reports' own formulas (scoreMetrics,
+// benchmarkPromptFigures) and citations the Citations tab's (summarizeCitations); "start" is
+// the comparison reports use by default: the client's first imported benchmark (its ISA),
+// else its first Live Search.
 
 export interface CampaignCitations {
   answers: number; // answers in the latest Live Search
@@ -26,6 +27,14 @@ export interface CampaignSnapshot {
   citations: CampaignCitations | null; // null = no Live Search, or one from before citations were saved
 }
 
+/** One month of a tile's trend line: the average across the campaigns with a figure by then. */
+export interface TrendPoint {
+  key: string; // "2026-11"
+  label: string; // "Nov 2026"
+  value: number | null; // null = no campaign had a figure yet
+  n: number; // campaigns averaged
+}
+
 export interface PerformanceData {
   campaigns: CampaignSnapshot[];
   averages: {
@@ -40,9 +49,21 @@ export interface PerformanceData {
     ownPages: number; // client pages cited, all campaigns together
     withCitations: number;
   };
+  // The tiles' figures month by month over the last 12 months (this one included): each
+  // campaign counts with its latest figure by the end of the month, from its benchmarks, update
+  // points and Live Searches, so this month's point is the tile. Same campaigns as the tiles.
+  trends: { visibility: TrendPoint[]; change: TrendPoint[]; top3: TrendPoint[]; citing: TrendPoint[] };
 }
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, c) => a + c, 0) / xs.length : null);
+
+/** A campaign's figures at one moment: a benchmark or a Live Search. */
+interface Point {
+  date: Date;
+  visibility: number;
+  top3: number | null;
+  citing: number | null;
+}
 
 export async function performanceData(): Promise<PerformanceData> {
   const clients = await prisma.client.findMany({
@@ -55,8 +76,15 @@ export async function performanceData(): Promise<PerformanceData> {
       benchmarkSnapshots: {
         where: { ownVisibilityPct: { not: null } },
         orderBy: { snapshotDate: "asc" },
-        take: 1,
-        select: { source: true, snapshotDate: true, ownVisibilityPct: true, ownSiteCitedPct: true },
+        select: {
+          source: true,
+          snapshotDate: true,
+          ownVisibilityPct: true,
+          ownTop3Pct: true,
+          ownRank1Count: true,
+          ownSiteCitedPct: true,
+          prompts: { select: { platform: true, position: true, visibilityPct: true } },
+        },
       },
       promptSets: {
         where: { prompts: { some: {} } },
@@ -68,8 +96,8 @@ export async function performanceData(): Promise<PerformanceData> {
   });
   const ids = clients.map((c) => c.id);
 
-  // Each client's first and latest Live Search: a run is Live Search when its answers
-  // came from the Live Search models (failed calls, with empty text, don't count).
+  // Each client's Live Searches, oldest first: a run is Live Search when its answers came
+  // from the Live Search models (failed calls, with empty text, don't count).
   const runs = await prisma.run.findMany({
     where: { clientId: { in: ids }, status: "COMPLETE" },
     orderBy: { startedAt: "asc" },
@@ -80,16 +108,13 @@ export async function performanceData(): Promise<PerformanceData> {
       rawResponses: { where: { responseText: { not: "" } }, select: { modelId: true }, take: 1 },
     },
   });
-  const firstLive = new Map<string, { id: string; startedAt: Date }>();
-  const latestLive = new Map<string, { id: string; startedAt: Date }>();
+  const liveRuns = new Map<string, { id: string; startedAt: Date }[]>();
   for (const run of runs) {
     if (!run.rawResponses.length || !isLiveSearchModel(run.rawResponses[0].modelId)) continue;
-    if (!firstLive.has(run.clientId)) firstLive.set(run.clientId, run);
-    latestLive.set(run.clientId, run);
+    liveRuns.set(run.clientId, [...(liveRuns.get(run.clientId) ?? []), run]);
   }
-  const scoredRunIds = [...new Set([...latestLive.values(), ...firstLive.values()].map((r) => r.id))];
   const answers = await prisma.rawResponse.findMany({
-    where: { runId: { in: scoredRunIds }, responseText: { not: "" } },
+    where: { runId: { in: [...liveRuns.values()].flat().map((r) => r.id) }, responseText: { not: "" } },
     select: {
       runId: true,
       platform: true,
@@ -102,42 +127,51 @@ export async function performanceData(): Promise<PerformanceData> {
   const byRun = new Map<string, typeof answers>();
   for (const a of answers) byRun.set(a.runId, [...(byRun.get(a.runId) ?? []), a]);
   const score = (runId: string) => scoreMetrics(byRun.get(runId) ?? []);
+  // Citations in one Live Search, counted as on the Citations tab. A run where no answer
+  // cited anything is from before citations were saved (citationTrackedRuns): null.
+  const citationsOf = (runId: string, domain: string | null) => {
+    const runAnswers = byRun.get(runId) ?? [];
+    if (!runAnswers.some((a) => a.citations.length > 0)) return null;
+    return summarizeCitations(
+      runAnswers.map((a) => ({
+        platform: a.platform,
+        promptText: a.prompt.text,
+        promptCategory: a.prompt.category,
+        citations: a.citations,
+        responseText: a.responseText,
+      })),
+      siteDomain(domain),
+    );
+  };
 
+  const pointsOf = new Map<string, Point[]>();
   const campaigns: CampaignSnapshot[] = clients.map((c) => {
-    const latestRun = latestLive.get(c.id);
+    const lives = liveRuns.get(c.id) ?? [];
+    const latestRun = lives.at(-1);
+    const firstRun = lives[0];
     const latest = latestRun ? { ...score(latestRun.id), date: latestRun.startedAt } : null;
     const bench = c.benchmarkSnapshots[0];
-    const firstRun = firstLive.get(c.id);
     const start = bench
       ? { visibilityPct: bench.ownVisibilityPct!, date: bench.snapshotDate, label: `${bench.source} benchmark` }
       : firstRun && firstRun.id !== latestRun?.id
         ? { visibilityPct: score(firstRun.id).visibilityPct, date: firstRun.startedAt, label: "First Live Search" }
         : null;
 
-    // Citations in the latest Live Search, counted as on the Citations tab. A run where no
-    // answer cited anything is from before citations were saved (citationTrackedRuns).
-    let citations: CampaignCitations | null = null;
-    const runAnswers = latestRun ? (byRun.get(latestRun.id) ?? []) : [];
-    if (runAnswers.some((a) => a.citations.length > 0)) {
-      const summary = summarizeCitations(
-        runAnswers.map((a) => ({
-          platform: a.platform,
-          promptText: a.prompt.text,
-          promptCategory: a.prompt.category,
-          citations: a.citations,
-          responseText: a.responseText,
-        })),
-        siteDomain(c.domain),
-      );
-      citations = {
-        answers: summary.answers,
-        citing: summary.answersCitingOwnSite,
-        pct: summary.ownSitePct,
-        ownPages: summary.pages.filter((p) => p.isOwn).length,
-        startPct: bench?.ownSiteCitedPct ?? null,
-      };
-    }
+    const points: Point[] = [
+      ...c.benchmarkSnapshots.map((b) => ({
+        date: b.snapshotDate,
+        visibility: b.ownVisibilityPct!,
+        top3: benchmarkPromptFigures(b.ownVisibilityPct, b.prompts, { rank1Count: b.ownRank1Count, top3Pct: b.ownTop3Pct }).top3Pct,
+        citing: b.ownSiteCitedPct,
+      })),
+      ...lives.map((r) => {
+        const m = score(r.id);
+        return { date: r.startedAt, visibility: m.visibilityPct, top3: m.top3Pct, citing: citationsOf(r.id, c.domain)?.ownSitePct ?? null };
+      }),
+    ].sort((x, y) => x.date.getTime() - y.date.getTime());
+    pointsOf.set(c.id, points);
 
+    const summary = latestRun ? citationsOf(latestRun.id, c.domain) : null;
     return {
       id: c.id,
       name: c.name,
@@ -145,13 +179,47 @@ export async function performanceData(): Promise<PerformanceData> {
       latest,
       start,
       changePts: latest && start ? latest.visibilityPct - start.visibilityPct : null,
-      citations,
+      citations: summary && {
+        answers: summary.answers,
+        citing: summary.answersCitingOwnSite,
+        pct: summary.ownSitePct,
+        ownPages: summary.pages.filter((p) => p.isOwn).length,
+        startPct: bench?.ownSiteCitedPct ?? null,
+      },
     };
   });
 
   const live = campaigns.filter((c) => c.latest);
   const both = live.filter((c) => c.changePts != null);
   const cited = campaigns.filter((c) => c.citations);
+
+  // Trend lines: the last 12 calendar months, this one included, in UTC.
+  const now = new Date();
+  const trends: PerformanceData["trends"] = { visibility: [], change: [], top3: [], citing: [] };
+  for (let i = 11; i >= 0; i--) {
+    const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+    const cutoff = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 1)).getTime();
+    const key = month.toISOString().slice(0, 7);
+    const label = month.toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+    const vis: number[] = [], chg: number[] = [], top: number[] = [], cit: number[] = [];
+    for (const c of live) {
+      const pts = (pointsOf.get(c.id) ?? []).filter((p) => p.date.getTime() < cutoff);
+      if (!pts.length) continue;
+      const last = pts.at(-1)!;
+      vis.push(last.visibility);
+      if (c.start && c.start.date.getTime() < cutoff) chg.push(last.visibility - c.start.visibilityPct);
+      const t = pts.filter((p) => p.top3 != null).at(-1);
+      if (t) top.push(t.top3!);
+      const ci = pts.filter((p) => p.citing != null).at(-1);
+      if (ci) cit.push(ci.citing!);
+    }
+    const add = (list: TrendPoint[], xs: number[]) => list.push({ key, label, value: mean(xs), n: xs.length });
+    add(trends.visibility, vis);
+    add(trends.change, chg);
+    add(trends.top3, top);
+    add(trends.citing, cit);
+  }
+
   return {
     campaigns,
     averages: {
@@ -166,5 +234,6 @@ export async function performanceData(): Promise<PerformanceData> {
       ownPages: cited.reduce((a, c) => a + c.citations!.ownPages, 0),
       withCitations: cited.length,
     },
+    trends,
   };
 }
