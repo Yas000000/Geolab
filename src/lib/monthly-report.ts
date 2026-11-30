@@ -296,7 +296,12 @@ const avg = (xs: number[]) => (xs.length ? xs.reduce((a, c) => a + c, 0) / xs.le
 const pct = (n: number, d: number) => (d ? (n / d) * 100 : 0);
 const promptKey = (text: string) => text.trim().toLowerCase();
 
-function scoreMetrics(checks: Check[]): ScoreMetrics {
+/** What scoreMetrics reads from each answer (so the Performance page can score runs the same way). */
+type ScorableCheck = {
+  parsedResult: { clientBrandMentioned: boolean; clientBrandRank: number | null; sentiment: string | null } | null;
+};
+
+export function scoreMetrics(checks: ScorableCheck[]): ScoreMetrics {
   const mentioned = checks.filter((c) => c.parsedResult?.clientBrandMentioned);
   const ranks = mentioned.map((c) => c.parsedResult?.clientBrandRank).filter((r): r is number => r != null);
   return {

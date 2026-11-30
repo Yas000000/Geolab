@@ -32,6 +32,9 @@ export async function AccountBar() {
               <Link href="/access" className={link}>
                 Access
               </Link>
+              <Link href="/performance" className={link}>
+                Performance
+              </Link>
               <Link href="/account" className={link}>
                 Account
               </Link>
