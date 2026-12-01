@@ -8,6 +8,8 @@ const NAV_ITEMS = [
   { segment: "traffic", label: "GEO Traffic" },
   { segment: "rankings", label: "GEO Rankings" },
   { segment: "citations", label: "Citations" },
+  // Team only: not one of CLIENT_TABS (src/lib/auth.ts), so a client login's list never includes it.
+  { segment: "backlinks", label: "Backlink Targets" },
   { segment: "outreach", label: "Outreach Plan" },
   { segment: "competitors", label: "Competitors" },
   { segment: "reports", label: "Reports" },

@@ -70,6 +70,17 @@ export function isOwnSite(citationDomain: string, ownDomain: string | null): boo
   return d === ownDomain || d.endsWith(`.${ownDomain}`);
 }
 
+/** A cited page's address for display: host without "www." and path, no scheme or trailing slash. */
+export function shortUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    const path = u.pathname === "/" ? "" : u.pathname.replace(/\/$/, "");
+    return u.hostname.replace(/^www\./, "") + path;
+  } catch {
+    return url;
+  }
+}
+
 /** True when the text names the client's own site or a subdomain of it ("anz.macumira.com/patients"). */
 export function textNamesOwnSite(text: string | undefined, ownDomain: string | null): boolean {
   if (!text || !ownDomain) return false;
