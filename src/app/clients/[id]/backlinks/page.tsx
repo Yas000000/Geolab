@@ -40,7 +40,14 @@ async function latestCrawl(clientId: string, locationId?: string | null) {
       prompt: { select: { text: true } },
       citations: { orderBy: { position: "asc" }, select: { url: true, domain: true } },
       // Every mention has a rank; an answer that only cites the client's site is stored as a #1 mention.
-      parsedResult: { select: { clientBrandMentioned: true, clientBrandRank: true } },
+      // mentions: the brands the answer names, for where an answer that leaves the client out counts it.
+      parsedResult: {
+        select: {
+          clientBrandMentioned: true,
+          clientBrandRank: true,
+          mentions: { select: { brandId: true, rawLabel: true, brand: { select: { isClientBrand: true } } } },
+        },
+      },
     },
   });
   return { date: run.startedAt, answers };
@@ -54,7 +61,23 @@ interface BacklinkRow {
   ranks: Record<string, number | null | "none">;
   pages: { url: string; platforms: string[] }[];
   notFirst: number; // platforms that answered without ranking the client #1
+  gap: number; // places below #1, added up across those platforms (see placesBelowFirst)
   target: boolean;
+}
+
+/**
+ * How many places below #1 one answer puts the client: its rank minus 1, or, when the
+ * answer doesn't name it, one place below the last brand it names, as on GEO Rankings
+ * (the user's rule, 2026-11-13), and never better than #2, since it isn't #1 there.
+ */
+function placesBelowFirst(a: CrawlAnswer): number {
+  const pr = a.parsedResult!;
+  if (pr.clientBrandMentioned) return (pr.clientBrandRank ?? 1) - 1;
+  const others = new Set<string>();
+  for (const m of pr.mentions) {
+    if (!m.brand?.isClientBrand) others.add(m.brandId ?? m.rawLabel.trim().toLowerCase());
+  }
+  return Math.max(others.size + 1, 2) - 1;
 }
 
 // One key per page: no "#section" ending, no trailing slash, host without "www.".
@@ -77,9 +100,11 @@ function backlinkRows(answers: CrawlAnswer[], platforms: string[], ownDomain: st
   }
   const rows = [...byPrompt.values()].map(({ text, answers: list }) => {
     const ranks: BacklinkRow["ranks"] = {};
+    let gap = 0;
     for (const platform of platforms) {
       const a = list.find((x) => x.platform === platform && x.parsedResult);
       ranks[platform] = !a ? "none" : a.parsedResult!.clientBrandMentioned ? (a.parsedResult!.clientBrandRank ?? 1) : null;
+      if (a) gap += placesBelowFirst(a);
     }
     const pages = new Map<string, { url: string; platforms: Set<string> }>();
     for (const a of list) {
@@ -99,12 +124,17 @@ function backlinkRows(answers: CrawlAnswer[], platforms: string[], ownDomain: st
         .map((p) => ({ url: p.url, platforms: platforms.filter((pl) => p.platforms.has(pl)) }))
         .sort((x, y) => y.platforms.length - x.platforms.length || x.url.localeCompare(y.url)),
       notFirst,
+      gap,
       target: pages.size > 0 && notFirst > 0,
     };
   });
-  // Targets first, furthest from #1 everywhere first; then pages already #1 everywhere; then prompts citing no page of the client's.
+  // Targets first: not #1 on the most platforms first, then the most places below #1 added up
+  // (the user's call, 2026-12-01: most room for growth first); then pages already #1
+  // everywhere; then prompts citing no page of the client's.
   const group = (r: BacklinkRow) => (r.target ? 0 : r.pages.length ? 1 : 2);
-  return rows.sort((x, y) => group(x) - group(y) || y.notFirst - x.notFirst || x.text.localeCompare(y.text));
+  return rows.sort(
+    (x, y) => group(x) - group(y) || y.notFirst - x.notFirst || y.gap - x.gap || x.text.localeCompare(y.text),
+  );
 }
 
 const crawlDay = (d: Date) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -178,8 +208,10 @@ export default async function BacklinkTargetsPage({
         Only your team sees this tab. Each prompt&apos;s rank on every AI platform and the pages on {site} its answers
         cite, from the most recent Live Search crawl. A prompt is a backlink target when its answers cite one of your
         pages but it isn&apos;t #1 on every platform, so those pages are the ones to build links to. Each page lists the
-        platforms that cited it. #1 includes answers that cite your site without naming you. A dash means the answer
-        didn&apos;t name you and n/a means that platform gave no answer.
+        platforms that cited it. Targets come first, most room for growth first: those not #1 on the most platforms,
+        then the most places below #1 added up across platforms (an answer that doesn&apos;t name you counts as one place
+        below the last brand it names). #1 includes answers that cite your site without naming you. A dash means the
+        answer didn&apos;t name you and n/a means that platform gave no answer.
       </InfoNote>
 
       <div className="space-y-10">
