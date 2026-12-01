@@ -94,7 +94,7 @@ export default async function PerformancePage() {
           or its first Live Search when it has no benchmark. Citing your site counts answers whose sources include a page
           on the client&apos;s site or that write its address, as on the Citations tab; own pages are the different pages
           of the client&apos;s site among those sources. Averages give every campaign the same weight. Each tile&apos;s
-          line shows the last 12 months: every campaign counts with its latest figure by the end of each month, from its
+          line shows the last 6 months: every campaign counts with its latest figure by the end of each month, from its
           benchmarks, update points and Live Searches, so early months average fewer campaigns.
         </InfoNote>
 

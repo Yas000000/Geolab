@@ -49,11 +49,14 @@ export interface PerformanceData {
     ownPages: number; // client pages cited, all campaigns together
     withCitations: number;
   };
-  // The tiles' figures month by month over the last 12 months (this one included): each
+  // The tiles' figures month by month over the last TREND_MONTHS months (this one included): each
   // campaign counts with its latest figure by the end of the month, from its benchmarks, update
   // points and Live Searches, so this month's point is the tile. Same campaigns as the tiles.
   trends: { visibility: TrendPoint[]; change: TrendPoint[]; top3: TrendPoint[]; citing: TrendPoint[] };
 }
+
+/** How many months each tile's trend line covers, this one included (the user's call, 2026-11-30: 6, was 12). */
+export const TREND_MONTHS = 6;
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, c) => a + c, 0) / xs.length : null);
 
@@ -193,10 +196,10 @@ export async function performanceData(): Promise<PerformanceData> {
   const both = live.filter((c) => c.changePts != null);
   const cited = campaigns.filter((c) => c.citations);
 
-  // Trend lines: the last 12 calendar months, this one included, in UTC.
+  // Trend lines: the last TREND_MONTHS calendar months, this one included, in UTC.
   const now = new Date();
   const trends: PerformanceData["trends"] = { visibility: [], change: [], top3: [], citing: [] };
-  for (let i = 11; i >= 0; i--) {
+  for (let i = TREND_MONTHS - 1; i >= 0; i--) {
     const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
     const cutoff = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 1)).getTime();
     const key = month.toISOString().slice(0, 7);

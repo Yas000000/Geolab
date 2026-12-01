@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useChartWidth } from "@/lib/use-chart-width";
 
 // The Performance page's charts (visibility, and answers citing the client's site, plus each
-// tile's 12-month line). Same look as the client tabs' charts: the latest figures in the
+// tile's trend line). Same look as the client tabs' charts: the latest figures in the
 // accent blue, a starting benchmark in zinc-400 gray, one axis, a legend for two series and a
 // hover tooltip.
 const ACCENT = "#2563eb";
@@ -106,14 +106,14 @@ export interface TileTrendPoint {
 const TREND_H = 92;
 const TPAD = { top: 10, right: 8, bottom: 18, left: 34 };
 
-/** A tile's 12-month line: one point per month, a gap where no campaign had a figure yet. */
+/** A tile's trend line: one point per month, a gap where no campaign had a figure yet. */
 export function TileTrend({ points, unit }: { points: TileTrendPoint[]; unit: "%" | "pts" }) {
   const [hover, setHover] = useState<number | null>(null);
   const [ref, width] = useChartWidth(320);
   const values = points.map((p) => p.value).filter((v): v is number => v != null);
   const fmt = (v: number) => (unit === "%" ? `${v.toFixed(1)}%` : `${v >= 0 ? "+" : ""}${v.toFixed(1)} pts`);
   if (!values.length) {
-    return <div className="mt-3 h-[92px] text-xs text-zinc-400 dark:text-zinc-600">No figures in the last 12 months.</div>;
+    return <div className="mt-3 h-[92px] text-xs text-zinc-400 dark:text-zinc-600">No figures in this period.</div>;
   }
   // A round axis: 0 (or the lowest value, when below 0) up to a 1, 2 or 5 step above the highest.
   const lo = Math.min(0, ...values);
