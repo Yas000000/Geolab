@@ -1,7 +1,7 @@
 import { requireTeam } from "@/lib/viewer";
 import { sheetsConfigured } from "@/lib/google-sheets";
 import { mozConfigured } from "@/lib/moz";
-import { parseProposals, previewLinkingOrder, writeLinkingOrder } from "@/lib/linking-order";
+import { parseProposals, parseReplace, previewLinkingOrder, replaceProposal, writeLinkingOrder } from "@/lib/linking-order";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,6 +11,8 @@ export const maxDuration = 800; // Moz and Claude for every client with rows to 
  * Linking Order page (team only):
  * - { action: "preview" }: works out a page and an anchor for each row of the sheet's
  *   Linking Final tab that needs one (Moz and Claude calls; writes nothing).
+ * - { action: "replace", ...ReplaceRequest }: one previewed row's next best option (the
+ *   next page, or the next anchor when the Target URL was already in the sheet); writes nothing.
  * - { action: "write", proposals }: writes previewed proposals, only into cells that are
  *   still blank (src/lib/linking-order.ts writeLinkingOrder).
  */
@@ -24,6 +26,16 @@ export async function POST(request: Request): Promise<Response> {
     if (body.action === "preview") {
       if (!mozConfigured()) return Response.json({ error: "The Moz API keys aren't set up." }, { status: 500 });
       return Response.json(await previewLinkingOrder());
+    }
+    if (body.action === "replace") {
+      if (!mozConfigured()) return Response.json({ error: "The Moz API keys aren't set up." }, { status: 500 });
+      let req;
+      try {
+        req = parseReplace(body);
+      } catch (e) {
+        return Response.json({ error: e instanceof Error ? e.message : "Malformed request." }, { status: 400 });
+      }
+      return Response.json(await replaceProposal(req));
     }
     if (body.action === "write") {
       let proposals;

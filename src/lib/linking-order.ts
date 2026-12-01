@@ -52,6 +52,7 @@ export interface Proposal {
   cells: { field: Fillable; value: string }[];
   keyword: string;
   url: string;
+  fillUrl: boolean; // the fill chose the page (false: the Target URL was already in the sheet)
   detail: string; // why this page and anchor
 }
 
@@ -192,6 +193,125 @@ const isBrandOrUrl = (anchor: string, brandKeys: string[]) => {
 
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 
+/** What Preview and Replace both need to know about one client. */
+interface ClientContext {
+  client: PortalClient;
+  pages: Map<string, PageInfo>; // every page its latest Live Search cites
+  queue: PageInfo[]; // backlink target pages, best first; pages the sheet doesn't order yet come first
+  sheetAnchors: Map<string, string[]>; // page -> this month's anchors for it in the sheet
+  strategist: string;
+  notes: string;
+  brandKeys: string[];
+}
+
+async function clientContext(client: PortalClient, sheet: ParsedSheet, matchClient: (name: string) => string | null): Promise<ClientContext> {
+  const pages = await clientPages(client);
+  const priority = [...pages.values()]
+    .filter((p) => p.prompts.some((x) => x.target))
+    .sort((a, b) => b.targetGap - a.targetGap || b.prompts.length - a.prompts.length || a.url.localeCompare(b.url));
+  // This client's rows already in the sheet: pages it already orders and their anchors.
+  const clientRows = sheet.rows.filter((r) => matchClient(r.cells.client) === client.id);
+  const orderedPages = new Set(clientRows.filter((r) => r.cells.url).map((r) => pageKey(r.cells.url)));
+  const sheetAnchors = new Map<string, string[]>();
+  for (const r of clientRows) {
+    if (r.cells.url && r.cells.keyword) {
+      const k = pageKey(r.cells.url);
+      sheetAnchors.set(k, [...(sheetAnchors.get(k) ?? []), r.cells.keyword]);
+    }
+  }
+  return {
+    client,
+    pages,
+    queue: [...priority.filter((p) => !orderedPages.has(p.key)), ...priority.filter((p) => orderedPages.has(p.key))],
+    sheetAnchors,
+    strategist: mostCommon(clientRows.map((r) => r.cells.strategist)) || mostCommon(sheet.rows.map((r) => r.cells.strategist)),
+    notes: mostCommon(clientRows.map((r) => r.cells.notes)) || mostCommon(sheet.rows.map((r) => r.cells.notes)),
+    brandKeys: [client.name, ...client.otherNames, siteDomain(client.domain)?.split(".")[0] ?? ""].map(anchorKey),
+  };
+}
+
+const enoughLinks = (m: PageAnchors, extra = 0) => !m.error && m.total + extra >= ENOUGH_LINKS;
+
+/** Claude's anchor suggestions for these pages, by page key, best first, brand and URL anchors removed. */
+async function anchorOptions(ctx: ClientContext, pages: PageInfo[], moz: Map<string, PageAnchors>): Promise<Map<string, string[]>> {
+  const ids = new Map(pages.map((p, i) => [p.key, `p${i + 1}`]));
+  const byId = await writeAnchors(
+    ctx.client,
+    pages.map<AnchorPage>((p) => {
+      const m = moz.get(p.key)!;
+      return {
+        id: ids.get(p.key)!,
+        url: p.url,
+        prompts: p.prompts.slice(0, PROMPTS_PER_PAGE).map((x) => x.text),
+        // A page with enough links may reuse an anchor while it stays under 8%, so only the
+        // anchors one more link would push over 8% are off limits; a page with few links gets
+        // a new variation each time, so all of its anchors are. This month's sheet rows for
+        // the page are off limits either way.
+        avoid: [
+          ...[...m.anchors.entries()]
+            .filter(([a, n]) => !isBrandOrUrl(a, ctx.brandKeys) && (!enoughLinks(m) || (n + 1) / (m.total + 1) > CAP))
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 40)
+            .map(([a]) => a),
+          ...(ctx.sheetAnchors.get(p.key) ?? []),
+        ],
+      };
+    }),
+  );
+  return new Map(pages.map((p) => [p.key, (byId.get(ids.get(p.key)!) ?? []).filter((c) => !isBrandOrUrl(c, ctx.brandKeys))]));
+}
+
+/**
+ * The first suggestion that fits the rules for this page, counting the links this preview
+ * already gives it (`picked`: anchor -> links).
+ */
+function chooseAnchor(ctx: ClientContext, page: PageInfo, m: PageAnchors, options: string[], picked: Map<string, number>) {
+  const pickedTotal = [...picked.values()].reduce((s, n) => s + n, 0);
+  const total = m.total + pickedTotal;
+  const inSheet = new Set((ctx.sheetAnchors.get(page.key) ?? []).map(anchorKey));
+  const usable = options.filter((c) => !inSheet.has(anchorKey(c)));
+  const uses = (c: string) => (m.anchors.get(anchorKey(c)) ?? 0) + (picked.get(anchorKey(c)) ?? 0);
+  if (enoughLinks(m, pickedTotal)) {
+    const anchor = usable.find((c) => (uses(c) + 1) / (total + 1) <= CAP);
+    return anchor
+      ? {
+          anchor,
+          detail: `Moz: ${m.total} linking sites. "${anchor}" is on ${m.anchors.get(anchorKey(anchor)) ?? 0}, so ${pct((uses(anchor) + 1) / (total + 1))} after this link (cap 8%).`,
+        }
+      : null;
+  }
+  const anchor = usable.find((c) => uses(c) === 0);
+  return anchor
+    ? {
+        anchor,
+        detail: m.error
+          ? `Moz didn't answer (${m.error}), so this is an anchor the sheet doesn't already order for this page.`
+          : `Few links yet (Moz: ${m.total} linking site${m.total === 1 ? "" : "s"}), so a new variation this page doesn't have.`,
+      }
+    : null;
+}
+
+function proposalFor(ctx: ClientContext, sheet: ParsedSheet, row: SheetRow, page: PageInfo, fillUrl: boolean, anchor: string, detail: string): Proposal {
+  const top = page.prompts.find((x) => x.target) ?? page.prompts[0];
+  const cells: Proposal["cells"] = [{ field: "keyword", value: anchor }];
+  if (fillUrl) cells.push({ field: "url", value: page.url });
+  if (!row.cells.strategist && sheet.cols.strategist >= 0 && ctx.strategist) cells.push({ field: "strategist", value: ctx.strategist });
+  if (!row.cells.notes && sheet.cols.notes >= 0 && ctx.notes) cells.push({ field: "notes", value: ctx.notes });
+  return {
+    row: row.row,
+    client: row.cells.client,
+    portalClient: ctx.client.name,
+    tier: row.cells.tier,
+    cells,
+    keyword: anchor,
+    url: fillUrl ? page.url : row.cells.url,
+    fillUrl,
+    detail: `${fillUrl ? `Cited for ${page.prompts.filter((x) => x.target).length} backlink target prompt(s), e.g. "${top.text}". ` : ""}${detail}`,
+  };
+}
+
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
 /**
  * Works out what to write in each row that needs it. Reads the database, Moz and Claude;
  * writes nothing. `sheet` is the tab as read (the preview reads it fresh).
@@ -210,48 +330,27 @@ export async function proposeFills(sheet: ParsedSheet): Promise<PreviewResult> {
     }
     byClient.set(id, [...(byClient.get(id) ?? []), r]);
   }
-  const sheetStrategist = mostCommon(sheet.rows.map((r) => r.cells.strategist));
-  const sheetNotes = mostCommon(sheet.rows.map((r) => r.cells.notes));
 
   const results = await inBatches([...byClient.entries()], 3, async ([clientId, rows]) => {
-    const client = clients.find((c) => c.id === clientId)!;
+    const ctx = await clientContext(clients.find((c) => c.id === clientId)!, sheet, matchClient);
     const proposals: Proposal[] = [];
     const skips: Skipped[] = [];
     const skip = (r: SheetRow, reason: string) => skips.push({ row: r.row, client: r.cells.client, reason });
 
-    const pages = await clientPages(client);
-    const priority = [...pages.values()]
-      .filter((p) => p.prompts.some((x) => x.target))
-      .sort((a, b) => b.targetGap - a.targetGap || b.prompts.length - a.prompts.length || a.url.localeCompare(b.url));
-
-    // This client's rows already in the sheet: pages it already orders and their anchors.
-    const clientRows = sheet.rows.filter((r) => matchClient(r.cells.client) === clientId);
-    const orderedPages = new Set(clientRows.filter((r) => r.cells.url).map((r) => pageKey(r.cells.url)));
-    const sheetAnchors = new Map<string, string[]>();
-    for (const r of clientRows) {
-      if (r.cells.url && r.cells.keyword) {
-        const k = pageKey(r.cells.url);
-        sheetAnchors.set(k, [...(sheetAnchors.get(k) ?? []), r.cells.keyword]);
-      }
-    }
-    const strategist = mostCommon(clientRows.map((r) => r.cells.strategist)) || sheetStrategist;
-    const notes = mostCommon(clientRows.map((r) => r.cells.notes)) || sheetNotes;
-
-    // Each row's page: Tier 1 rows first, pages not yet in the sheet before ones it already orders.
-    const queue = [...priority.filter((p) => !orderedPages.has(p.key)), ...priority.filter((p) => orderedPages.has(p.key))];
+    // Each row's page: Tier 1 rows first, down the queue, round again when there are more rows than pages.
     let next = 0;
     const assigned: { row: SheetRow; page: PageInfo; fillUrl: boolean }[] = [];
     for (const r of [...rows].sort((a, b) => tierNumber(a.cells.tier) - tierNumber(b.cells.tier) || a.row - b.row)) {
       if (r.cells.keyword && !r.cells.url) {
         skip(r, "The Keyword is already set; add its Target URL by hand.");
       } else if (r.cells.url) {
-        const page = pages.get(pageKey(r.cells.url));
+        const page = ctx.pages.get(pageKey(r.cells.url));
         if (page) assigned.push({ row: r, page, fillUrl: false });
         else skip(r, "No GEO prompt in the latest Live Search cites this Target URL, so there's no prompt to take an anchor from.");
-      } else if (!queue.length) {
-        skip(r, `${client.name} has no backlink targets in its latest Live Search.`);
+      } else if (!ctx.queue.length) {
+        skip(r, `${ctx.client.name} has no backlink targets in its latest Live Search.`);
       } else {
-        assigned.push({ row: r, page: queue[next % queue.length], fillUrl: true });
+        assigned.push({ row: r, page: ctx.queue[next % ctx.queue.length], fillUrl: true });
         next += 1;
       }
     }
@@ -261,89 +360,26 @@ export async function proposeFills(sheet: ParsedSheet): Promise<PreviewResult> {
     const usedPages = [...new Map(assigned.map((a) => [a.page.key, a.page])).values()];
     const moz = new Map<string, PageAnchors>();
     for (const p of usedPages) moz.set(p.key, await pageAnchors(p.url));
-    const brandKeys = [client.name, ...client.otherNames, siteDomain(client.domain)?.split(".")[0] ?? ""].map(anchorKey);
-    const ids = new Map(usedPages.map((p, i) => [p.key, `p${i + 1}`]));
-    let candidates: Map<string, string[]>;
+    let options: Map<string, string[]>;
     try {
-      candidates = await writeAnchors(
-        client,
-        usedPages.map<AnchorPage>((p) => ({
-          id: ids.get(p.key)!,
-          url: p.url,
-          prompts: p.prompts.slice(0, PROMPTS_PER_PAGE).map((x) => x.text),
-          // A page with enough links may reuse an anchor while it stays under 8%, so only the
-          // anchors one more link would push over 8% are off limits; a page with few links gets
-          // a new variation each time, so all of its anchors are. This month's sheet rows for
-          // the page are off limits either way.
-          avoid: [
-            ...[...moz.get(p.key)!.anchors.entries()]
-              .filter(([a, n]) => {
-                const m = moz.get(p.key)!;
-                const enough = !m.error && m.total >= ENOUGH_LINKS;
-                return !isBrandOrUrl(a, brandKeys) && (!enough || (n + 1) / (m.total + 1) > CAP);
-              })
-              .sort((a, b) => b[1] - a[1])
-              .slice(0, 40)
-              .map(([a]) => a),
-            ...(sheetAnchors.get(p.key) ?? []),
-          ],
-        })),
-      );
+      options = await anchorOptions(ctx, usedPages, moz);
     } catch (e) {
-      for (const a of assigned) skip(a.row, `Couldn't write anchors: ${e instanceof Error ? e.message : String(e)}`);
+      for (const a of assigned) skip(a.row, `Couldn't write anchors: ${errorText(e)}`);
       return { proposals, skips };
     }
 
-    // Each row's anchor, in the same order (Tier 1 first), counting this run's own picks.
-    const chosen = new Map<string, Map<string, number>>(); // page -> anchor -> links picked this run
+    // Each row's anchor, in the same order (Tier 1 first), counting this preview's own picks.
+    const chosen = new Map<string, Map<string, number>>(); // page -> anchor -> links picked this preview
     for (const a of assigned) {
-      const m = moz.get(a.page.key)!;
       const picked = chosen.get(a.page.key) ?? new Map<string, number>();
-      const pickedTotal = [...picked.values()].reduce((s, n) => s + n, 0);
-      const inSheet = new Set((sheetAnchors.get(a.page.key) ?? []).map(anchorKey));
-      const total = m.total + pickedTotal;
-      const enough = !m.error && total >= ENOUGH_LINKS;
-      const options = (candidates.get(ids.get(a.page.key)!) ?? []).filter(
-        (c) => !isBrandOrUrl(c, brandKeys) && !inSheet.has(anchorKey(c)),
-      );
-      const uses = (c: string) => (m.anchors.get(anchorKey(c)) ?? 0) + (picked.get(anchorKey(c)) ?? 0);
-      let anchor: string | undefined;
-      let detail: string;
-      if (enough) {
-        anchor = options.find((c) => (uses(c) + 1) / (total + 1) <= CAP);
-        detail = anchor
-          ? `Moz: ${m.total} linking sites. "${anchor}" is on ${m.anchors.get(anchorKey(anchor)) ?? 0}, so ${pct((uses(anchor) + 1) / (total + 1))} after this link (cap 8%).`
-          : "";
-      } else {
-        anchor = options.find((c) => uses(c) === 0);
-        detail = anchor
-          ? m.error
-            ? `Moz didn't answer (${m.error}), so this is an anchor the sheet doesn't already order for this page.`
-            : `Few links yet (Moz: ${m.total} linking site${m.total === 1 ? "" : "s"}), so a new variation this page doesn't have.`
-          : "";
-      }
-      if (!anchor) {
+      const pick = chooseAnchor(ctx, a.page, moz.get(a.page.key)!, options.get(a.page.key) ?? [], picked);
+      if (!pick) {
         skip(a.row, `No anchor for ${a.page.url} fits the rules (every suggestion is already used or over 8%).`);
         continue;
       }
-      picked.set(anchorKey(anchor), (picked.get(anchorKey(anchor)) ?? 0) + 1);
+      picked.set(anchorKey(pick.anchor), (picked.get(anchorKey(pick.anchor)) ?? 0) + 1);
       chosen.set(a.page.key, picked);
-
-      const top = a.page.prompts.find((x) => x.target) ?? a.page.prompts[0];
-      const cells: Proposal["cells"] = [{ field: "keyword", value: anchor }];
-      if (a.fillUrl) cells.push({ field: "url", value: a.page.url });
-      if (!a.row.cells.strategist && sheet.cols.strategist >= 0 && strategist) cells.push({ field: "strategist", value: strategist });
-      if (!a.row.cells.notes && sheet.cols.notes >= 0 && notes) cells.push({ field: "notes", value: notes });
-      proposals.push({
-        row: a.row.row,
-        client: a.row.cells.client,
-        portalClient: client.name,
-        tier: a.row.cells.tier,
-        cells,
-        keyword: anchor,
-        url: a.fillUrl ? a.page.url : a.row.cells.url,
-        detail: `${a.fillUrl ? `Cited for ${a.page.prompts.filter((x) => x.target).length} backlink target prompt(s), e.g. "${top.text}". ` : ""}${detail}`,
-      });
+      proposals.push(proposalFor(ctx, sheet, a.row, a.page, a.fillUrl, pick.anchor, pick.detail));
     }
     return { proposals, skips };
   });
@@ -352,6 +388,116 @@ export async function proposeFills(sheet: ParsedSheet): Promise<PreviewResult> {
     proposals: results.flatMap((r) => r.proposals).sort((a, b) => a.row - b.row),
     skipped: [...skipped, ...results.flatMap((r) => r.skips)].sort((a, b) => a.row - b.row),
     rowsToFill: needing.length,
+  };
+}
+
+export interface ReplaceRequest {
+  row: number;
+  client: string; // as written in the sheet
+  url: string; // the row's current page
+  keyword: string; // the row's current anchor
+  fillUrl: boolean; // the fill chose the page (false: the Target URL was already in the sheet)
+  rejectedPages: string[]; // pages replaced away for this client in this preview, this row's included
+  rejectedAnchors: string[]; // anchors replaced away for this row (a Target URL already in the sheet)
+  others: { url: string; keyword: string }[]; // the preview's other rows for this client
+}
+
+/**
+ * Replace (the user's request, 2026-12-01, e.g. Alaco not focusing on marine ladders this
+ * quarter): the row's next best option. When the fill chose the page, the next backlink
+ * target page this preview hasn't used or replaced away (then one it already uses, as a
+ * second link), with its own anchor; when the Target URL was already in the sheet, the
+ * page's next anchor. Same rules as Preview; writes nothing.
+ */
+export async function replaceProposal(
+  req: ReplaceRequest,
+  sheetNow?: ParsedSheet, // the tab as it is (read fresh when not given)
+): Promise<{ proposal: Proposal | null; message?: string }> {
+  const sheet = sheetNow ?? (await readLinkingSheet());
+  const row = sheet.rows.find((r) => r.row === req.row);
+  if (!row || norm(row.cells.client) !== norm(req.client) || (row.cells.keyword && row.cells.url)) {
+    return { proposal: null, message: "This row changed in the sheet since the preview. Preview again." };
+  }
+  const clients = await portalClients();
+  const matchClient = clientMatcher(clients);
+  const id = matchClient(req.client);
+  if (!id) return { proposal: null, message: `No client in the portal matches "${req.client}".` };
+  const ctx = await clientContext(clients.find((c) => c.id === id)!, sheet, matchClient);
+
+  const rejected = new Set(req.rejectedPages.map(pageKey));
+  const usedByOthers = new Set(req.others.map((o) => pageKey(o.url)));
+  let page: PageInfo | undefined;
+  if (req.fillUrl) {
+    const open = ctx.queue.filter((p) => !rejected.has(p.key));
+    page = open.find((p) => !usedByOthers.has(p.key)) ?? open[0];
+    if (!page) return { proposal: null, message: `${ctx.client.name} has no other backlink target page to offer.` };
+  } else {
+    page = ctx.pages.get(pageKey(req.url));
+    if (!page) return { proposal: null, message: "No GEO prompt in the latest Live Search cites this Target URL." };
+  }
+
+  const m = await pageAnchors(page.url);
+  let options: string[];
+  try {
+    options = (await anchorOptions(ctx, [page], new Map([[page.key, m]]))).get(page.key) ?? [];
+  } catch (e) {
+    return { proposal: null, message: `Couldn't write anchors: ${errorText(e)}` };
+  }
+  const refused = new Set([...req.rejectedAnchors, ...(req.fillUrl ? [] : [req.keyword])].map(anchorKey));
+  options = options.filter((c) => !refused.has(anchorKey(c)));
+  // The links this preview's other rows already give this page.
+  const picked = new Map<string, number>();
+  for (const o of req.others) {
+    if (pageKey(o.url) === page.key) picked.set(anchorKey(o.keyword), (picked.get(anchorKey(o.keyword)) ?? 0) + 1);
+  }
+  const pick = chooseAnchor(ctx, page, m, options, picked);
+  if (!pick) return { proposal: null, message: `No other anchor for ${page.url} fits the rules.` };
+  return { proposal: proposalFor(ctx, sheet, row, page, req.fillUrl, pick.anchor, pick.detail) };
+}
+
+/** Checks a replace request (it comes from the browser). */
+export function parseReplace(body: unknown): ReplaceRequest {
+  const b = body as Partial<Record<keyof ReplaceRequest, unknown>>;
+  const str = (v: unknown, max = 2000) => (typeof v === "string" && v.length <= max ? v : null);
+  const strs = (v: unknown) => (Array.isArray(v) && v.length <= 1000 && v.every((x) => str(x) != null) ? (v as string[]) : null);
+  const others = Array.isArray(b.others) && b.others.length <= 1000 ? (b.others as unknown[]) : null;
+  const row = b.row;
+  const client = str(b.client, 300);
+  const url = str(b.url);
+  const keyword = str(b.keyword);
+  const rejectedPages = strs(b.rejectedPages);
+  const rejectedAnchors = strs(b.rejectedAnchors);
+  const pair = (o: unknown) => {
+    const x = o as { url?: unknown; keyword?: unknown };
+    const u = str(x?.url);
+    const k = str(x?.keyword);
+    return u != null && k != null ? { url: u, keyword: k } : null;
+  };
+  const otherPairs = others?.map(pair) ?? null;
+  if (
+    typeof row !== "number" ||
+    !Number.isInteger(row) ||
+    row < 2 ||
+    client == null ||
+    url == null ||
+    keyword == null ||
+    typeof b.fillUrl !== "boolean" ||
+    !rejectedPages ||
+    !rejectedAnchors ||
+    !otherPairs ||
+    otherPairs.some((o) => o == null)
+  ) {
+    throw new Error("Malformed replace request.");
+  }
+  return {
+    row,
+    client,
+    url,
+    keyword,
+    fillUrl: b.fillUrl,
+    rejectedPages,
+    rejectedAnchors,
+    others: otherPairs as { url: string; keyword: string }[],
   };
 }
 
