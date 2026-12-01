@@ -137,6 +137,9 @@ export async function callPipelineAndPersist(params: {
     pipeline = (await res.json()) as PipelineResponse;
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
+    // Logged here, not only returned: the scheduled path has no screen to show it on
+    // (2026-12-01: AKIC's Dec 1 run failed and the logs said only "pipeline_failed").
+    console.error(`[run-persistence] run ${runId} failed calling the pipeline:`, err);
     await prisma.run.update({
       where: { id: runId },
       data: { status: RunStatus.FAILED, completedAt: new Date() },
@@ -258,6 +261,9 @@ export async function callPipelineAndPersist(params: {
     return { status: "COMPLETE" };
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
+    // The pipeline answered (and was paid for) but its answers weren't saved: say which run and why.
+    // (results may be missing if the reply was malformed: this line must not throw.)
+    console.error(`[run-persistence] run ${runId} failed saving the pipeline's ${pipeline?.results?.length ?? "?"} answers:`, err);
     await prisma.run.update({
       where: { id: runId },
       data: { status: RunStatus.FAILED, completedAt: new Date() },

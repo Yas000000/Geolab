@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { isDue } from "@/lib/due-clients";
 import { clientsDueForCrawlCheck, runCrawlCheck } from "@/lib/crawl-check";
 import { send } from "@vercel/queue";
-import { SCHEDULED_RUN_SPACING_MINUTES } from "@/lib/schedule-options";
+import { FIRST_SCHEDULED_RUN_DELAY_MINUTES, SCHEDULED_RUN_SPACING_MINUTES } from "@/lib/schedule-options";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,10 +37,11 @@ export async function GET(request: Request): Promise<Response> {
   // the refused calls become blank answers in that month's data. A Live Search run
   // takes 3-6 minutes, so 10 minutes apart they barely overlap.
   // idempotencyKey: a second cron call the same day (Vercel can deliver one twice)
-  // can't queue a second run of the same client.
+  // can't queue a second run of the same client. The first starts FIRST_SCHEDULED_RUN_DELAY_MINUTES
+  // in, once this route's own AI crawler checks (below) are done, not beside them.
   const day = now.toISOString().slice(0, 10);
   for (const [i, client] of due.entries()) {
-    const delaySeconds = i * SCHEDULED_RUN_SPACING_MINUTES * 60;
+    const delaySeconds = (FIRST_SCHEDULED_RUN_DELAY_MINUTES + i * SCHEDULED_RUN_SPACING_MINUTES) * 60;
     await send(
       "llm-pipeline-jobs",
       { clientId: client.id },
@@ -63,6 +64,7 @@ export async function GET(request: Request): Promise<Response> {
   return Response.json({
     checked: clients.length,
     enqueued: due.length,
+    firstRunDelayMinutes: FIRST_SCHEDULED_RUN_DELAY_MINUTES,
     spacingMinutes: SCHEDULED_RUN_SPACING_MINUTES,
     crawlDue: crawlDue.length,
     crawlChecked,

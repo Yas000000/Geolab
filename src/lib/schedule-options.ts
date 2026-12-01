@@ -15,6 +15,12 @@ export type ScheduleValue = (typeof SCHEDULE_OPTIONS)[number]["value"];
 // Minutes between the starts of clients due the same night (src/app/api/cron/nightly/route.ts).
 export const SCHEDULED_RUN_SPACING_MINUTES = 10;
 
+// Minutes after the nightly check before the first client's run starts (2026-12-01). The
+// nightly route runs the monthly AI crawler checks itself and can't run past its 5-minute
+// maxDuration, so by then they're done: AKIC's Dec 1 run, started alongside 11 of them,
+// failed saving its answers.
+export const FIRST_SCHEDULED_RUN_DELAY_MINUTES = 5;
+
 export const SCHEDULE_NOTE =
   `Scheduled runs start after 9:00 UTC. When several clients are due the same night, ` +
   `they start ${SCHEDULED_RUN_SPACING_MINUTES} minutes apart so the AI platforms aren't asked everything at once.`;

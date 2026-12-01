@@ -132,7 +132,8 @@ export async function runScheduledClient(clientId: string): Promise<void> {
   if (result.ok) {
     await prisma.client.update({ where: { id: clientId }, data: { lastScheduledRunAt: new Date() } });
   } else {
-    console.log(`[scheduled-run] client ${clientId} did not run: ${result.reason}`);
+    const detail = result.reason === "pipeline_failed" ? ` (run ${result.runId}${result.error ? `: ${result.error}` : ""})` : "";
+    console.log(`[scheduled-run] client ${clientId} did not run: ${result.reason}${detail}`);
   }
 }
 
