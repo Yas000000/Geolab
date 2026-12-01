@@ -2,17 +2,23 @@ import { requireTeamPage } from "@/lib/viewer";
 import { PAGE_WIDTH } from "@/lib/page-width";
 import { InfoNote } from "@/components/info-note";
 import { formatDisplayDate } from "@/lib/date-range";
-import { performanceData, type CampaignSnapshot } from "@/lib/performance";
+import { performanceData, TREND_MONTHS, type CampaignSnapshot } from "@/lib/performance";
 import { StartNowChart, TileTrend, type StartNowRow, type TileTrendPoint } from "@/components/performance-charts";
 
 export const dynamic = "force-dynamic";
 
+// Written for people across the company who don't work with these numbers every day (the
+// user's request, 2026-11-30): every figure is restated as a plain sentence and every term
+// and column is defined on the page. House style: no em dashes, no Oxford commas.
+
 const sectionTitle = "mb-1 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500";
 const card = "min-w-0 rounded-lg border border-zinc-200 bg-white px-5 py-4 dark:border-zinc-800 dark:bg-zinc-950";
 const thead = "bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400";
+const prose = "text-sm leading-relaxed text-zinc-700 dark:text-zinc-300";
 
 const pct = (v: number | null | undefined, digits = 1) => (v == null ? "—" : `${v.toFixed(digits)}%`);
 const day = (d: Date) => formatDisplayDate(d, true);
+const per100 = (v: number) => Math.round(v);
 
 function Points({ value }: { value: number | null }) {
   if (value == null) return <span className="text-zinc-400 dark:text-zinc-600">—</span>;
@@ -42,8 +48,21 @@ function Tile({
     <div className={`${card} flex flex-col`}>
       <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{label}</div>
       <div className="mt-1 text-3xl font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">{value}</div>
-      <div className="mt-1 flex-1 text-xs text-zinc-500 dark:text-zinc-400">{sub}</div>
+      <div className="mt-1 flex-1 text-sm leading-snug text-zinc-600 dark:text-zinc-400">{sub}</div>
+      <div className="mt-3 text-[11px] font-medium uppercase tracking-wide text-zinc-400 dark:text-zinc-500">
+        Last {TREND_MONTHS} months
+      </div>
       <TileTrend points={trend} unit={unit} />
+    </div>
+  );
+}
+
+/** A term and its plain-language meaning. */
+function Term({ term, children }: { term: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{term}</dt>
+      <dd className="mt-0.5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">{children}</dd>
     </div>
   );
 }
@@ -77,6 +96,7 @@ export default async function PerformancePage() {
       now: c.citations!.pct,
       nowLabel: `${c.citations!.citing} of ${c.citations!.answers} answers, ${c.citations!.ownPages} own pages`,
     }));
+  const clients = (n: number) => `${n} client${n === 1 ? "" : "s"}`;
 
   return (
     <div className="min-h-full bg-zinc-50 dark:bg-black">
@@ -84,27 +104,73 @@ export default async function PerformancePage() {
         <header className="mb-6">
           <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">Performance</h1>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            Every active campaign&apos;s latest Live Search against where it started.
+            How often AI tools recommend our clients, and how that has changed since we started.
           </p>
         </header>
 
-        <InfoNote className="mb-8">
-          Visibility is the share of answers in a campaign&apos;s latest Live Search that name the client or cite its
-          site. Its start is the client&apos;s first imported benchmark (its ISA), the comparison reports use by default,
-          or its first Live Search when it has no benchmark. Citing your site counts answers whose sources include a page
-          on the client&apos;s site or that write its address, as on the Citations tab; own pages are the different pages
-          of the client&apos;s site among those sources. Averages give every campaign the same weight. Each tile&apos;s
-          line shows the last 6 months: every campaign counts with its latest figure by the end of each month, from its
-          benchmarks, update points and Live Searches, so early months average fewer campaigns.
-        </InfoNote>
+        <section className="mb-10">
+          <h2 className={sectionTitle}>What This Page Shows</h2>
+          <div className={`${card} mt-3 space-y-3`}>
+            <p className={prose}>
+              When someone asks an AI tool like ChatGPT which company to choose, it answers with a short list of
+              companies. Our job is to get our clients onto that list, and as close to the top as possible. This page
+              shows how well that is going for every client we track.
+            </p>
+            <p className={prose}>
+              For each client we keep a set of <strong>prompts</strong>: questions a potential customer might ask, such
+              as &ldquo;best plant relocation companies in the US&rdquo;. Once a month we put every prompt to four AI
+              tools: ChatGPT, Claude, Gemini and Perplexity. Each reply is one <strong>answer</strong>, so 25 prompts
+              give 100 answers. We call this monthly check a <strong>Live Search</strong>, because the AI tools search
+              the web before they answer, just as they do for real people.
+            </p>
+            <p className={prose}>
+              The four boxes below are averages across all clients, where every client counts the same. The charts
+              compare each client&apos;s starting point with today, and the table at the bottom shows every client on its
+              own. Most numbers read as &ldquo;out of every 100 answers&rdquo;: 50% means the client came up in half of
+              the answers.
+            </p>
+          </div>
+
+          <dl className={`${card} mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3`}>
+            <Term term="Prompt">
+              A question we ask the AI tools on a client&apos;s behalf, written the way a real buyer would ask it.
+            </Term>
+            <Term term="Answer">One AI tool&apos;s reply to one prompt. Every number on this page is counted from answers.</Term>
+            <Term term="Live Search">
+              Our monthly check, run on the 1st of every month: every prompt asked to all four AI tools, with web
+              search on.
+            </Term>
+            <Term term="Start">
+              Where the client was when we began working with them. It comes from the first report we ran for them,
+              usually the Initial Site Analysis (ISA).
+            </Term>
+            <Term term="Percentage points (pts)">
+              The difference between two percentages. Going from 18% to 53% is a rise of 35 percentage points.
+            </Term>
+            <Term term="Cited, or used as a source">
+              AI tools list the web pages they read to write an answer. When one of those pages is on the client&apos;s
+              own website, the answer cited the client&apos;s site.
+            </Term>
+          </dl>
+        </section>
 
         <section className="mb-10">
-          <h2 className={sectionTitle}>All Campaigns</h2>
+          <h2 className={sectionTitle}>All Clients at a Glance</h2>
+          <InfoNote className="mt-2">
+            Each box gives one average across all clients that have had a Live Search, with a sentence saying what it
+            means. The small line under each number shows how that average moved over the last {TREND_MONTHS} months:
+            point at a month to see its figure and how many clients it includes. Earlier months can include fewer
+            clients, because some clients joined more recently.
+          </InfoNote>
           <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Tile
               label="Average visibility"
               value={pct(a.visibilityNow)}
-              sub={`Latest Live Search of ${a.withLive} campaign${a.withLive === 1 ? "" : "s"}`}
+              sub={
+                a.visibilityNow == null
+                  ? "No client has had a Live Search yet."
+                  : `On average, ${per100(a.visibilityNow)} of every 100 AI answers mention the client by name or link to its website. Higher is better. Based on ${clients(a.withLive)}.`
+              }
               trend={trends.visibility}
               unit="%"
             />
@@ -112,9 +178,9 @@ export default async function PerformancePage() {
               label="Average change since start"
               value={<Points value={a.changePts} />}
               sub={
-                a.withChange
-                  ? `${a.up} of ${a.withChange} campaigns above their start (average start ${pct(a.visibilityStart)})`
-                  : "No campaign has a start and a Live Search yet"
+                a.changePts == null || a.visibilityStart == null || a.visibilityNow == null
+                  ? "No client has both a starting figure and a Live Search yet."
+                  : `Clients now show up in ${per100(a.changePts)} more of every 100 answers than when we started: ${per100(a.visibilityStart)} then, ${per100(a.visibilityNow)} now. ${a.up} of ${clients(a.withChange)} have improved.`
               }
               trend={trends.change}
               unit="pts"
@@ -122,14 +188,22 @@ export default async function PerformancePage() {
             <Tile
               label="Average top 3"
               value={pct(a.top3Pct)}
-              sub="Share of answers ranking the client in the top 3"
+              sub={
+                a.top3Pct == null
+                  ? "No client has had a Live Search yet."
+                  : `On average, ${per100(a.top3Pct)} of every 100 answers list the client among the first three companies named. Being near the top matters more than just being on the list.`
+              }
               trend={trends.top3}
               unit="%"
             />
             <Tile
               label="Average citing your site"
               value={pct(a.citingPct)}
-              sub={`Share of answers citing the client's site; ${a.ownPages.toLocaleString()} client pages cited across ${a.withCitations} campaign${a.withCitations === 1 ? "" : "s"}`}
+              sub={
+                a.citingPct == null
+                  ? "No client has had a Live Search with sources yet."
+                  : `On average, ${per100(a.citingPct)} of every 100 answers use the client's own website as a source. Across all clients, the AI tools used ${a.ownPages.toLocaleString()} different client web pages.`
+              }
               trend={trends.citing}
               unit="%"
             />
@@ -137,25 +211,39 @@ export default async function PerformancePage() {
 
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             <div className={card}>
-              <div className="mb-3 text-sm font-semibold text-zinc-800 dark:text-zinc-200">Visibility: start vs latest</div>
+              <div className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+                Visibility: where each client started and where it is now
+              </div>
+              <p className="mb-3 mt-1 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                Each row is one client. The gray bar is how often AI answers mentioned the client when we started; the
+                blue bar is the latest Live Search. A blue bar longer than the gray one means the client now shows up in
+                more answers. Point at a row for the exact figures.
+              </p>
               <StartNowChart rows={visibilityRows} />
             </div>
             <div className={card}>
-              <div className="mb-3 text-sm font-semibold text-zinc-800 dark:text-zinc-200">
-                Citing your site: start vs latest
+              <div className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
+                Citing your site: where each client started and where it is now
               </div>
+              <p className="mb-3 mt-1 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
+                The same layout for how often answers use the client&apos;s own website as a source. Some first reports
+                didn&apos;t measure this, so those clients have no gray bar.
+              </p>
               <StartNowChart rows={citingRows} />
             </div>
           </div>
         </section>
 
         <section>
-          <h2 className={sectionTitle}>Campaigns</h2>
+          <h2 className={sectionTitle}>Each Client</h2>
+          <InfoNote className="mt-2">
+            One row per client, with the best performer first. What each column means is explained below the table.
+          </InfoNote>
           <div className="mt-3 overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
             <table className="w-full text-sm">
               <thead className={thead}>
                 <tr>
-                  <th className="px-4 py-2 font-medium">Campaign</th>
+                  <th className="px-4 py-2 font-medium">Client</th>
                   <th className="px-4 py-2 font-medium">Latest Live Search</th>
                   <th className="px-4 py-2 text-right font-medium">Visibility</th>
                   <th className="px-4 py-2 font-medium">Start</th>
@@ -243,6 +331,47 @@ export default async function PerformancePage() {
               </tbody>
             </table>
           </div>
+
+          <h3 className="mt-6 text-sm font-semibold text-zinc-800 dark:text-zinc-200">What the columns mean</h3>
+          <dl className={`${card} mt-2 grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3`}>
+            <Term term="Client">The client and how many prompts we ask for it each month.</Term>
+            <Term term="Latest Live Search">
+              The date of the client&apos;s most recent monthly check and how many answers it produced. &ldquo;None
+              yet&rdquo; means its first Live Search hasn&apos;t run.
+            </Term>
+            <Term term="Visibility">
+              Out of every 100 answers, how many mention the client by name or link to its website. The higher, the
+              more often AI tools recommend the client.
+            </Term>
+            <Term term="Start">
+              The client&apos;s visibility when we started, from its first report (usually the ISA), with the date it
+              was measured.
+            </Term>
+            <Term term="Change">
+              Visibility now minus visibility at the start, in percentage points. Green means the client has gone up,
+              red means it has gone down.
+            </Term>
+            <Term term="Top 3">
+              Out of every 100 answers, how many list the client among the first three companies named. People tend
+              to pick from the top of the list, so this matters most.
+            </Term>
+            <Term term="At #1">
+              How many answers name the client first, out of all the answers in the latest Live Search.
+            </Term>
+            <Term term="Avg Rank">
+              When an answer mentions the client, where it appears in the list on average. 1 means first, so lower is
+              better.
+            </Term>
+            <Term term="Citing Your Site">
+              Out of every 100 answers, how many use one of the client&apos;s own web pages as a source. It shows the
+              AI tools trust the client&apos;s website. When the first report measured it too, the starting figure and
+              the change are shown underneath.
+            </Term>
+            <Term term="Own Pages Cited">
+              How many different pages of the client&apos;s website the AI tools used as sources in the latest Live
+              Search. More pages means more of the site is being read and trusted.
+            </Term>
+          </dl>
         </section>
       </div>
     </div>
