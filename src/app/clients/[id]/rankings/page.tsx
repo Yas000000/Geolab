@@ -196,6 +196,10 @@ const andList = (xs: string[]) => xs.reduce((acc, x, i) => (i === 0 ? x : `${acc
 // benchmark, for the platforms its prompt table covers (the benchmark is the
 // start of tracking, so it comes first), else its first crawl. Only the crawls
 // in `changeRunIds` (see changeRuns) are first or latest points.
+// The Rank, % and Top-3/Share of Voice figures are the most recent crawl's
+// (`figureRunId`), and the table lists that crawl's prompts (the user's call,
+// 2026-12-01); with "Compare To", the other period's most recent crawl
+// (`comparisonFigureRunId`) is what they're compared with.
 function buildPromptRankings(
   primaryRuns: RunData[],
   comparisonRuns: RunData[],
@@ -203,6 +207,8 @@ function buildPromptRankings(
   platforms: string[],
   benchmarks: BenchmarkData[],
   changeRunIds: Set<string>,
+  figureRunId: string | null,
+  comparisonFigureRunId: string | null,
 ): PromptRankRow[] {
   const hasComparison = mode === "period";
   interface CrawlPoint {
@@ -271,16 +277,19 @@ function buildPromptRankings(
         };
         acc.set(key, a);
       }
-      a.checks += 1;
       const mentioned = !!r.parsedResult?.clientBrandMentioned;
-      if (mentioned) a.mentioned += 1;
       const platformAcc = ensurePlatform(a, r.platform);
-      platformAcc.primaryChecks += 1;
-      if (mentioned) {
-        const rank = r.parsedResult?.clientBrandRank;
-        if (rank != null) {
-          platformAcc.primaryRanks.push(rank);
-          if (rank <= 3) a.top3Count += 1;
+      const isFigureRun = run.id === figureRunId;
+      if (isFigureRun) {
+        a.checks += 1;
+        if (mentioned) a.mentioned += 1;
+        platformAcc.primaryChecks += 1;
+        if (mentioned) {
+          const rank = r.parsedResult?.clientBrandRank;
+          if (rank != null) {
+            platformAcc.primaryRanks.push(rank);
+            if (rank <= 3) a.top3Count += 1;
+          }
         }
       }
       if (changeRunIds.has(run.id)) {
@@ -298,9 +307,11 @@ function buildPromptRankings(
         if (!platformAcc.first || point.date < platformAcc.first.date) platformAcc.first = point;
         if (!platformAcc.latest || point.date >= platformAcc.latest.date) platformAcc.latest = point;
       }
-      const rows = mentionRows(r);
-      a.totalMentionRows += rows.mentionRows;
-      a.clientMentionRows += rows.clientMentionRows;
+      if (isFigureRun) {
+        const rows = mentionRows(r);
+        a.totalMentionRows += rows.mentionRows;
+        a.clientMentionRows += rows.clientMentionRows;
+      }
     }
   }
 
@@ -338,6 +349,7 @@ function buildPromptRankings(
   // isn't "currently tracked," so it doesn't get a new row.
   if (hasComparison) {
     for (const run of comparisonRuns) {
+      if (run.id !== comparisonFigureRunId) continue;
       for (const r of run.rawResponses) {
         const key = r.prompt.text.trim().toLowerCase();
         const a = acc.get(key);
@@ -479,6 +491,7 @@ function buildPromptRankings(
   }
 
   return Array.from(acc.entries())
+    .filter(([, a]) => a.checks > 0) // the most recent crawl's prompts
     .map(([key, a]) => {
       const platformCells: Record<string, PlatformRankCell> = {};
       for (const platform of platforms) {
@@ -606,24 +619,35 @@ function buildDashboardData(
   }
   const trendPoints: TrendPoint[] = datedPoints.sort((a, b) => a.date - b.date).map((d) => d.point);
 
-  const primaryMatching = primaryRuns.flatMap((run) => run.rawResponses.filter(matchesPlatform));
-  const totalResponses = primaryMatching.length;
-  const totalMentioned = primaryMatching.filter((r) => r.parsedResult?.clientBrandMentioned).length;
-  const headlineVisibility = totalResponses ? (totalMentioned / totalResponses) * 100 : 0;
+  // The Visibility Score, the Competitors table and Prompt Rankings' figures are the
+  // most recent crawl's, not every crawl in the range together (the user's call,
+  // 2026-12-01: Alaco Ladder showed 65.5% for its three crawls instead of its Dec 1
+  // crawl's 72.0%). With "Compare To", the other period's most recent crawl. A Training
+  // Data crawl doesn't replace a Live Search one, as for Change.
+  const latestCrawl = (runs: RunData[]) => {
+    const run = changeRuns(runs.filter((r) => r.rawResponses.some(matchesPlatform))).at(-1);
+    if (!run) return null;
+    const answers = run.rawResponses.filter(matchesPlatform);
+    const mentioned = answers.filter((r) => r.parsedResult?.clientBrandMentioned).length;
+    return { date: run.startedAt, answers, checks: answers.length, visibility: (mentioned / answers.length) * 100 };
+  };
+  const headline = latestCrawl(primaryRuns);
+  const headlineVisibility = headline?.visibility ?? 0;
 
-  const comparisonMatching = comparisonRuns.flatMap((run) => run.rawResponses.filter(matchesPlatform));
-  const comparisonTotal = comparisonMatching.length;
-  const comparisonMentioned = comparisonMatching.filter((r) => r.parsedResult?.clientBrandMentioned).length;
-  const comparisonHeadlineVisibility = comparisonTotal ? (comparisonMentioned / comparisonTotal) * 100 : null;
+  const comparisonTotal = comparisonRuns.reduce((n, run) => n + run.rawResponses.filter(matchesPlatform).length, 0);
+  const comparisonHeadline = latestCrawl(comparisonRuns);
+  const comparisonHeadlineVisibility = comparisonHeadline?.visibility ?? null;
 
   const hasComparison = !!comparisonRange && comparisonTotal > 0;
 
-  // Same formulas as the client report's competitor table (src/lib/competitor-table.ts).
+  // Same formulas as the client report's competitor table (src/lib/competitor-table.ts),
+  // over the most recent crawl's answers (and the Compare To period's most recent crawl's).
   const ownBrand = client.brands[0] ? { key: client.brands[0].id, name: client.brands[0].name } : null;
-  const comparisonVisibility = hasComparison
-    ? new Map(competitorStats(comparisonMatching, ownBrand).map((s) => [s.key, s.visibilityPct]))
-    : null;
-  const brandTable: BrandRow[] = competitorStats(primaryMatching, ownBrand).map((s) => ({
+  const comparisonVisibility =
+    hasComparison && comparisonHeadline
+      ? new Map(competitorStats(comparisonHeadline.answers, ownBrand).map((s) => [s.key, s.visibilityPct]))
+      : null;
+  const brandTable: BrandRow[] = competitorStats(headline?.answers ?? [], ownBrand).map((s) => ({
     key: s.key,
     name: s.name,
     isClientBrand: s.isClientBrand,
@@ -636,7 +660,7 @@ function buildDashboardData(
   // Competitor rank by crawl (the bump chart above the Competitors table):
   // each brand's rank within each crawl alone, by mentions -- same brand keys
   // and Models filter as the table. Ties share a rank (1, 1, 3). Shows the
-  // table's top brands for this range, plus the client if it isn't among them.
+  // table's top brands (the most recent crawl's), plus the client if it isn't among them.
   const rankKeys = brandTable.slice(0, RANK_CHART_BRANDS).map((b) => b.key);
   const clientRow = brandTable.find((b) => b.isClientBrand);
   if (clientRow && !rankKeys.includes(clientRow.key)) rankKeys.push(clientRow.key);
@@ -708,6 +732,9 @@ function buildDashboardData(
     platformsAvailable,
     benchmarksInRange,
     new Set(answeredRuns.map((run) => run.id)),
+    // Its figures: the most recent crawl (every platform, as the table ignores the Models filter).
+    answeredRuns.at(-1)?.id ?? null,
+    changeRuns(comparisonRuns).at(-1)?.id ?? null,
   );
   const crawlSpan =
     answeredRuns.length >= 2
@@ -739,9 +766,10 @@ function buildDashboardData(
     platformsAvailable,
     trendPoints,
     headlineVisibility,
+    headlineCrawl: headline && { date: crawlDay(headline.date), checks: headline.checks },
     comparisonHeadlineVisibility,
+    comparisonHeadlineDate: comparisonHeadline && crawlDay(comparisonHeadline.date),
     hasComparison,
-    totalResponses,
     brandTable,
     promptRankings,
     promptChangeMode,
@@ -895,7 +923,8 @@ export default async function ClientRankingsPage({
             ))}
           </div>
           <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-            Top 10 per location. Pick a location above for its full list and each competitor&apos;s rank crawl by crawl.
+            Top 10 per location, from each one&apos;s most recent crawl. Pick a location above for its full list and each
+            competitor&apos;s rank crawl by crawl.
             Competitors are detected automatically from run results; manage the tracked list in{" "}
             <a href={`/clients/${id}/competitors`} className="underline">
               Competitors
@@ -945,6 +974,7 @@ export default async function ClientRankingsPage({
         )}
         <CompetitorTable data={data} platformFilter={platformFilter} limit={15} />
         <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+          {data.headlineCrawl ? `From the most recent crawl (${data.headlineCrawl.date}). ` : ""}
           Competitors are detected automatically from run results. Manage the tracked list in{" "}
           <a href={`/clients/${id}/competitors`} className="underline">
             Competitors
@@ -959,7 +989,7 @@ export default async function ClientRankingsPage({
 }
 
 const COMMON_NOTE =
-  "Shown per platform regardless of the Models filter above. An answer that cites your site without naming you counts as #1, the same as a mention outside the AI's list.";
+  "Figures are from the most recent crawl, shown per platform regardless of the Models filter above. An answer that cites your site without naming you counts as #1, the same as a mention outside the AI's list.";
 
 /** What the Prompt Rankings Change columns compare, for this view's data. */
 function changeNote(data: DashboardData): string {
@@ -986,7 +1016,7 @@ function changeNote(data: DashboardData): string {
 
 /** The Visibility Score card (with a location's name above it in the All locations view). */
 function VisibilityCard({ data, platformFilter, title }: { data: DashboardData; platformFilter: string | undefined; title?: string }) {
-  const { headlineVisibility, comparisonHeadlineVisibility, hasComparison, totalResponses } = data;
+  const { headlineVisibility, headlineCrawl, comparisonHeadlineVisibility, comparisonHeadlineDate, hasComparison } = data;
   const scoreDelta =
     hasComparison && comparisonHeadlineVisibility != null ? headlineVisibility - comparisonHeadlineVisibility : null;
   return (
@@ -1006,12 +1036,14 @@ function VisibilityCard({ data, platformFilter, title }: { data: DashboardData; 
             }`}
           >
             {scoreDelta > 0 ? "▲" : scoreDelta < 0 ? "▼" : "–"} {Math.abs(scoreDelta).toFixed(1)}pp vs.{" "}
-            {comparisonHeadlineVisibility!.toFixed(1)}%
+            {comparisonHeadlineVisibility!.toFixed(1)}%{comparisonHeadlineDate ? ` (${comparisonHeadlineDate})` : ""}
           </span>
         )}
       </div>
       <div className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-        across {totalResponses} check{totalResponses === 1 ? "" : "s"}
+        {headlineCrawl
+          ? `Most recent crawl, ${headlineCrawl.date} · ${headlineCrawl.checks} check${headlineCrawl.checks === 1 ? "" : "s"}`
+          : "No crawls in this range"}
         {platformFilter ? ` · ${PLATFORM_LABEL[platformFilter] ?? platformFilter} only` : ""}
       </div>
     </div>
