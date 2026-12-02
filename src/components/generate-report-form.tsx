@@ -155,12 +155,10 @@ export function GenerateReportForm({
         <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">{overlapNote}</p>
       )}
       <InfoNote>
-        Uses this portal&apos;s runs, citations, Google Analytics, Search Console and AI crawler data. Takes about 20 seconds
+        Uses this portal&apos;s runs, citations and AI crawler data. Takes about 20 seconds
         {locations.length > 0 && !location ? " per location: All locations gives each location its own chapter, after a page comparing them side by side" : ""}.
         {isBenchmark &&
           " An imported benchmark has overall visibility and rank, prompt ranks and its own competitor list, so the per-platform and citation sections show the report period alone."}
-        {(isBenchmark || compare === "firstCrawl") &&
-          ` Traffic is compared with the same number of days up to the ${isBenchmark ? "benchmark" : "first crawl"}.`}
         {exists ? " A report for these days is already saved: regenerating replaces it, including its written takeaways, and keeps its link." : ""}
       </InfoNote>
       {error && (

@@ -1,7 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { PLATFORM_LABEL } from "@/lib/geo-platform-map";
 import { benchmarkDateGroups } from "@/lib/benchmark-dates";
-import { estimateDirectAiSessions } from "@/lib/ai-traffic";
 import { citationTrackedRuns, isLiveSearchModel, siteDomain, summarizeCitations, type CitedAnswer } from "@/lib/citations";
 import { CRAWL_VENDOR_LABEL, latestCrawlCheck } from "@/lib/crawl-check";
 import { competitorStats, matchBenchmarkNames, nameKeys } from "@/lib/competitor-table";
@@ -148,7 +147,7 @@ export interface MonthlyReportData {
   location?: { key: string; label: string } | null;
   // "All locations" for a client with locations: every location in its own chapter (side
   // by side on the Locations at a Glance page). This report's own figures then cover only
-  // what isn't split by location (traffic, crawler access).
+  // what isn't split by location (crawler access; traffic too in reports saved before 2026-12-02).
   byLocation?: LocationReport[];
   period: ReportPeriod;
   compare: ReportComparison;
@@ -172,8 +171,9 @@ export interface MonthlyReportData {
   };
   competitors: CompetitorRow[];
   citations: CitationSection | null;
-  // Always the whole site, in every report (location reports included): the user took the
-  // per-location traffic off the Traffic tab and reports (2026-11-20). No saved report had any.
+  // AI platform traffic (Google Analytics), always the whole site. New reports have none: the user
+  // took the traffic section out of reports (2026-12-02). Reports saved before then keep theirs and
+  // still show it. (Per-location traffic was taken off earlier, 2026-11-20; no saved report had any.)
   traffic: { current: TrafficTotals; previous: TrafficTotals | null } | null;
   crawl: { checkedAt: string; url: string; results: { label: string; success: boolean }[] } | null;
 }
@@ -546,35 +546,6 @@ function citationSection(current: RunRows, previous: RunRows, ownDomain: string 
   };
 }
 
-/** The whole site's Google Analytics AI traffic totals for a period. */
-async function trafficTotals(clientId: string, period: ReportPeriod): Promise<TrafficTotals | null> {
-  const b = periodBounds(period);
-  const where = { clientId, date: { gte: b.start, lt: b.end } };
-  const [siteGa4, siteAi] = await Promise.all([
-    prisma.analyticsSnapshot.findMany({ where, select: { date: true } }),
-    prisma.aiTrafficSnapshot.findMany({ where }),
-  ]);
-  if (!siteGa4.length && !siteAi.length) return null;
-  const ai = siteAi;
-  const siteDays = Math.max(siteGa4.length, siteAi.length);
-  const sum = <T,>(rows: T[], f: (r: T) => number | null) => rows.reduce((a, r) => a + (f(r) ?? 0), 0);
-  const aiAssistant = sum(ai, (r) => r.aiAssistantSessions);
-  const referralAi = sum(ai, (r) => r.referralAiSessions);
-  const unassignedAi = sum(ai, (r) => r.unassignedAiSessions);
-  const direct = sum(ai, (r) => r.directSessions);
-  const est = estimateDirectAiSessions(direct);
-  return {
-    aiAssistant,
-    referralAi,
-    unassignedAi,
-    measuredAiTotal: aiAssistant + referralAi + unassignedAi,
-    direct,
-    directAiEstimate: { low: est.low, high: est.high },
-    days: siteDays,
-    daysInPeriod: periodDays(period.start, period.end),
-  };
-}
-
 /**
  * Why the two traffic columns can't be compared as totals (missing days of
  * Google Analytics data, or periods of different lengths), or null when they
@@ -775,13 +746,7 @@ export async function buildMonthlyReportData(
   const compare = await resolveCompare(clientId, period, spec);
   if (!compare) return "compare_not_found";
 
-  // Traffic is the whole site in every report, one location's included (see MonthlyReportData.traffic).
-  const [allCurRuns, curTraffic, prevTraffic, crawl] = await Promise.all([
-    loadRuns(clientId, inPeriod(period)),
-    trafficTotals(clientId, period),
-    compare.info.trafficPeriod ? trafficTotals(clientId, compare.info.trafficPeriod) : null,
-    latestCrawlCheck(clientId),
-  ]);
+  const [allCurRuns, crawl] = await Promise.all([loadRuns(clientId, inPeriod(period)), latestCrawlCheck(clientId)]);
   const curRuns = onlyLocation(allCurRuns, locationKey);
   compare.runs = onlyLocation(compare.runs, locationKey);
   const curChecks = curRuns.flatMap((r) => r.rawResponses);
@@ -850,7 +815,7 @@ export async function buildMonthlyReportData(
       client.brands[0] ? { key: client.brands[0].id, name: client.brands[0].name } : null,
     ),
     citations: citationSection(curRuns, compare.runs, siteDomain(client.domain)),
-    traffic: curTraffic ? { current: curTraffic, previous: prevTraffic } : null,
+    traffic: null, // no traffic section in reports any more (see MonthlyReportData.traffic)
     crawl: crawl
       ? {
           checkedAt: crawl.checkedAt.toISOString(),
@@ -996,10 +961,7 @@ async function ask(prompt: string): Promise<string | null> {
 
 const r1 = (n: number | null | undefined) => (n == null ? null : Math.round(n * 10) / 10);
 
-/** Every takeaway but traffic's: the sections an All locations report draws per location. */
-const ANSWER_TAKEAWAYS: (keyof ReportTakeaways)[] = ["scorecard", "platforms", "prompts", "competitors", "citations"];
-
-export async function writeTakeaways(d: MonthlyReportData, only?: (keyof ReportTakeaways)[]): Promise<ReportTakeaways> {
+export async function writeTakeaways(d: MonthlyReportData): Promise<ReportTakeaways> {
   const brand = d.brandName ?? d.clientName;
   const c = d.compare;
   const isBenchmark = c.kind === "benchmark";
@@ -1079,30 +1041,7 @@ export async function writeTakeaways(d: MonthlyReportData, only?: (keyof ReportT
       })}\nField meanings: own_site_cited_pct = % of answers that linked to the brand's own website. share_pct = % of answers that cited that site. ${d.citations.previous ? "A null comparison value means there were no Live Search answers in the comparison." : citingCompared ? "The benchmark recorded only how often its answers cited the brand's own site, so the other comparison values are null; never describe other sites as changing." : "A null comparison value means there were no Live Search answers in the comparison."}\n\nWrite the Key Takeaway sentence now, describing how often the brand's own site is cited and which sites AI cites most.`,
     ]);
   }
-  if (d.traffic) {
-    const t = (x: TrafficTotals | null) =>
-      x && {
-        ai_assistant_visits: x.aiAssistant,
-        referral_ai_visits: x.referralAi,
-        unassigned_ai_visits: x.unassignedAi,
-        measured_ai_total: x.measuredAiTotal,
-        days_with_data: x.days,
-        days_in_period: x.daysInPeriod,
-      };
-    const prevLabel = c.trafficPeriod?.label ?? c.label;
-    const caveat = trafficCaveat(d.traffic, d.period.label, prevLabel);
-    const caveatNote = caveat
-      ? `\n${caveat} Never describe a total as rising or falling between the periods. Describe ${d.period.label}'s AI traffic and how many days of data it covers instead.`
-      : "";
-    const trafficWhat = isBenchmark || c.kind === "firstCrawl" ? `\nThe comparison period is the ${d.traffic.current.daysInPeriod} days up to ${c.phrase}.` : "";
-    jobs.push([
-      "traffic",
-      `${STYLE}\n\nSection: AI Platform Traffic (Google Analytics visits attributed to AI platforms. This is real site traffic, separate from whether ${brand} was mentioned in AI answers)\nBrand: ${brand}\nPeriod: ${prevLabel} versus ${d.period.label}${trafficWhat}${d.traffic.previous ? "" : none("traffic")}\nData: ${JSON.stringify({ comparison: t(d.traffic.previous), current: t(d.traffic.current) })}\n\nField meanings: ai_assistant_visits = Google Analytics' own AI Assistant channel. referral_ai_visits and unassigned_ai_visits = visits in those channels whose source names a known AI platform. measured_ai_total = the three added together. Never mention the site's total sessions, visits or users. Google's AI Overviews are not covered by any of these numbers. Do not claim this is the complete picture of AI traffic.${caveatNote}\n\nWrite the Key Takeaway sentence now, describing what this traffic shows.`,
-    ]);
-  }
-
-  const wanted = only ? jobs.filter(([k]) => only.includes(k as keyof ReportTakeaways)) : jobs;
-  const results = await Promise.all(wanted.map(async ([k, prompt]) => [k, await ask(prompt).catch(() => null)] as const));
+  const results = await Promise.all(jobs.map(async ([k, prompt]) => [k, await ask(prompt).catch(() => null)] as const));
   const out: ReportTakeaways = {};
   for (const [k, text] of results) if (text) out[k] = text;
   return out;
@@ -1137,12 +1076,12 @@ export async function generateMonthlyReport(
     const one = await buildMonthlyReportData(clientId, period, spec, location);
     if (typeof one === "string") return { ok: false, reason: one };
     data = { ...one, location: { key: location, label: labelOf(location)! } };
-    if (data.scorecard.current.checks === 0 && !data.traffic) return { ok: false, reason: "no_data" };
+    if (data.scorecard.current.checks === 0) return { ok: false, reason: "no_data" };
     takeaways = await writeTakeaways(data);
   } else if (locations.length) {
     const whole = await buildMonthlyReportData(clientId, period, spec);
     if (typeof whole === "string") return { ok: false, reason: whole };
-    if (whole.scorecard.current.checks === 0 && !whole.traffic) return { ok: false, reason: "no_data" };
+    if (whole.scorecard.current.checks === 0) return { ok: false, reason: "no_data" };
     // Every location with answers in the period (plus "No location" when some were searched with none).
     const keys = [...locations.map((l) => l.id), "none"];
     const chapters: LocationReport[] = [];
@@ -1151,15 +1090,14 @@ export async function generateMonthlyReport(
       if (typeof one === "string") return { ok: false, reason: one };
       if (one.scorecard.current.checks === 0) continue;
       const withLabel = { ...one, location: { key, label: labelOf(key)! } };
-      // Traffic is the whole site, shown once at the end, so a chapter gets no traffic takeaway.
-      chapters.push({ key, label: labelOf(key)!, data: withLabel, takeaways: await writeTakeaways(withLabel, ANSWER_TAKEAWAYS) });
+      chapters.push({ key, label: labelOf(key)!, data: withLabel, takeaways: await writeTakeaways(withLabel) });
     }
     data = { ...whole, byLocation: chapters };
-    takeaways = await writeTakeaways(whole, ["traffic"]);
+    takeaways = {}; // every section is in a chapter
   } else {
     const one = await buildMonthlyReportData(clientId, period, spec);
     if (typeof one === "string") return { ok: false, reason: one };
-    if (one.scorecard.current.checks === 0 && !one.traffic) return { ok: false, reason: "no_data" };
+    if (one.scorecard.current.checks === 0) return { ok: false, reason: "no_data" };
     data = one;
     takeaways = await writeTakeaways(data);
   }

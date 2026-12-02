@@ -42,7 +42,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/clients/[id
       );
     }
     return Response.json(
-      { error: "Nothing to report for those days: no completed runs and no Google Analytics data." },
+      { error: "Nothing to report for those days: no completed runs." },
       { status: 400 },
     );
   } catch (err) {
