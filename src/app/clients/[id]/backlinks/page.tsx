@@ -6,6 +6,7 @@ import { PLATFORM_LABEL } from "@/lib/geo-platform-map";
 import { shortUrl, siteDomain } from "@/lib/citations";
 import { backlinkRows, latestCrawl, livePlatforms, locationScopes, pageKey, type BacklinkRow } from "@/lib/backlink-targets";
 import { requireTeamPage } from "@/lib/viewer";
+import { ClientHeadline } from "@/components/client-headline";
 
 export const dynamic = "force-dynamic";
 
@@ -63,6 +64,8 @@ export default async function BacklinkTargetsPage({
         </div>
         {locations.length > 0 && <LocationFilter locations={locations.map((l) => ({ key: l.key, label: l.label }))} />}
       </header>
+
+      <ClientHeadline clientId={id} location={typeof sp.location === "string" ? sp.location : ""} />
 
       <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">Backlink Targets</h2>
       <InfoNote className="mb-5">

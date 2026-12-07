@@ -7,6 +7,7 @@ import { siteDomain } from "@/lib/citations";
 import { CATEGORY_LABEL } from "@/lib/geo-platform-map";
 import { COST_PAGE_CHECKS, COST_PER_PROMPT, COST_PER_SITE, latestOutreachPlans, outreachOverview } from "@/lib/outreach";
 import { requireTab } from "@/lib/viewer";
+import { ClientHeadline } from "@/components/client-headline";
 import { InfoNote } from "@/components/info-note";
 
 export const dynamic = "force-dynamic";
@@ -362,8 +363,15 @@ function SiteCard({ s, num, brand, total, isTeam }: { s: Site; num: number; bran
   );
 }
 
-export default async function OutreachPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function OutreachPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
   const { id } = await params;
+  const locationParam = (await searchParams).location;
   const viewer = await requireTab(id, "outreach");
   const isTeam = viewer.role === "TEAM";
   const client = await prisma.client.findUnique({ where: { id }, select: { id: true, name: true, domain: true } });
@@ -415,6 +423,8 @@ export default async function OutreachPage({ params }: { params: Promise<{ id: s
         <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">{client.name}</h1>
         {client.domain && <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{client.domain}</p>}
       </header>
+
+      <ClientHeadline clientId={id} location={typeof locationParam === "string" ? locationParam : ""} />
 
       {/* A client login sees when the plan was built, but no build costs or buttons. */}
       {!isTeam && (

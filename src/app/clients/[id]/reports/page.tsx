@@ -5,11 +5,19 @@ import { GenerateReportForm, type CompareOption } from "@/components/generate-re
 import { compareChoices, defaultCompare } from "@/lib/monthly-report";
 import { lastFullMonth, periodLabel, periodPresets } from "@/lib/report-period";
 import { requireTab } from "@/lib/viewer";
+import { ClientHeadline } from "@/components/client-headline";
 
 export const dynamic = "force-dynamic";
 
-export default async function ClientReportsPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ClientReportsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
   const { id } = await params;
+  const locationParam = (await searchParams).location;
   const viewer = await requireTab(id, "reports");
   const client = await prisma.client.findUnique({
     where: { id },
@@ -63,6 +71,8 @@ export default async function ClientReportsPage({ params }: { params: Promise<{ 
         <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">{client.name}</h1>
         {client.domain && <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{client.domain}</p>}
       </header>
+
+      <ClientHeadline clientId={id} location={typeof locationParam === "string" ? locationParam : ""} />
 
       {form && (
         <section className="mb-8">

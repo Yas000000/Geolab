@@ -18,6 +18,8 @@ import { isLiveSearchModel } from "@/lib/citations";
 import { geoAllTimeRange, parseISODate, resolveComparisonRange, type CompareMode, type DateRange } from "@/lib/date-range";
 import { requireTab } from "@/lib/viewer";
 import { InfoNote } from "@/components/info-note";
+import { ClientHeadline } from "@/components/client-headline";
+import { AnswerButton, AnswerViewerProvider, type OpenRequest } from "@/components/answer-viewer";
 
 export const dynamic = "force-dynamic";
 
@@ -75,6 +77,7 @@ interface PlatformRankCell {
   movement: number | null; // + = improved (moved up), - = dropped. null when there's nothing to compare.
   changeTitle: string | null; // hover text spelling out what the Change cell compares
   checks: number;
+  answerId: string | null; // the most recent crawl's answer, for the answer viewer; null = no answer
 }
 
 // What the Prompt Rankings Change columns compare. No "Compare To" picked:
@@ -228,6 +231,7 @@ function buildPromptRankings(
     comparisonRanks: number[];
     first: CrawlPoint | null;
     latest: CrawlPoint | null;
+    answerId: string | null; // the figure crawl's answer (the answer viewer opens it)
   }
   interface Acc {
     text: string;
@@ -249,7 +253,7 @@ function buildPromptRankings(
   function ensurePlatform(a: Acc, platform: string): PlatformAcc {
     let p = a.byPlatform.get(platform);
     if (!p) {
-      p = { primaryRanks: [], primaryChecks: 0, comparisonRanks: [], first: null, latest: null };
+      p = { primaryRanks: [], primaryChecks: 0, comparisonRanks: [], first: null, latest: null, answerId: null };
       a.byPlatform.set(platform, p);
     }
     return p;
@@ -284,6 +288,7 @@ function buildPromptRankings(
         a.checks += 1;
         if (mentioned) a.mentioned += 1;
         platformAcc.primaryChecks += 1;
+        platformAcc.answerId ??= r.id;
         if (mentioned) {
           const rank = r.parsedResult?.clientBrandRank;
           if (rank != null) {
@@ -504,7 +509,7 @@ function buildPromptRankings(
           const comparisonAvgRank = p ? avg(p.comparisonRanks) : null;
           if (avgRank != null && comparisonAvgRank != null) change = { ...change, movement: comparisonAvgRank - avgRank };
         }
-        platformCells[platform] = { avgRank, ...change, checks: p?.primaryChecks ?? 0 };
+        platformCells[platform] = { avgRank, ...change, checks: p?.primaryChecks ?? 0, answerId: p?.answerId ?? null };
       }
       const visibilityPct = a.checks ? (a.mentioned / a.checks) * 100 : 0;
       const top3Rate = a.mentioned ? (a.top3Count / a.mentioned) * 100 : null;
@@ -762,7 +767,10 @@ function buildDashboardData(
       }
     : null;
 
+  // The crawl Prompt Rankings' figures come from: its answers open in the answer viewer and download.
+  const figure = answeredRuns.at(-1);
   return {
+    figureRun: figure ? { id: figure.id, date: crawlDay(figure.startedAt) } : null,
     platformsAvailable,
     trendPoints,
     headlineVisibility,
@@ -811,7 +819,8 @@ export default async function ClientRankingsPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const { id } = await params;
-  await requireTab(id, "rankings");
+  const viewer = await requireTab(id, "rankings");
+  const isTeam = viewer.role === "TEAM";
   const sp = await searchParams;
   const model = sp.model;
   const platformFilter = typeof model === "string" && model ? model : undefined;
@@ -867,6 +876,7 @@ export default async function ClientRankingsPage({
       </div>
     </header>
   );
+  const headline = <ClientHeadline clientId={id} location={locationParam} />;
 
   // All locations: each one side by side.
   if (locations.length > 0 && !selected) {
@@ -875,8 +885,9 @@ export default async function ClientRankingsPage({
       data: buildDashboardData(forLocation(client, l.id), platformFilter, dateRange, comparisonRange),
     }));
     return (
-      <div>
+      <AnswerViewerProvider>
         {header}
+        {headline}
 
         <section className="mb-8">
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
@@ -893,9 +904,7 @@ export default async function ClientRankingsPage({
         </section>
 
         <section className="mb-8">
-          <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
-            Prompt Rankings
-          </h2>
+          <PromptRankingsTitle run={isTeam ? whole.figureRun : null} location="" />
           <InfoNote className="mb-3">
             Each location&apos;s answers, searched as if from there. {COMMON_NOTE} Pick a location above to see one on its own.
           </InfoNote>
@@ -904,7 +913,7 @@ export default async function ClientRankingsPage({
               <div key={v.key}>
                 <h3 className="mb-1 text-base font-semibold text-zinc-900 dark:text-zinc-100">{v.label}</h3>
                 <InfoNote className="mb-3">{changeNote(v.data)}</InfoNote>
-                <PromptRankingTables data={v.data} />
+                <PromptRankingTables data={v.data} where={v.label} />
               </div>
             ))}
           </div>
@@ -934,14 +943,14 @@ export default async function ClientRankingsPage({
         </section>
 
         <BenchmarkBaseline benchmarks={whole.benchmarksInRange} />
-      </div>
+      </AnswerViewerProvider>
     );
   }
 
   // One location (or a client with no locations): the full page.
   const data = selected ? buildDashboardData(forLocation(client, selected.id), platformFilter, dateRange, comparisonRange) : whole;
   return (
-    <div>
+    <AnswerViewerProvider>
       {header}
       {selected && (
         <p className="-mt-3 mb-4 text-sm text-zinc-600 dark:text-zinc-400">
@@ -949,6 +958,7 @@ export default async function ClientRankingsPage({
           {selected.id ? ": answers searched as if from there." : ": answers searched with no location set."}
         </p>
       )}
+      {headline}
 
       <section className="mb-8">
         <VisibilityCard data={data} platformFilter={platformFilter} />
@@ -956,13 +966,11 @@ export default async function ClientRankingsPage({
       </section>
 
       <section className="mb-8">
-        <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
-          Prompt Rankings
-        </h2>
+        <PromptRankingsTitle run={isTeam ? data.figureRun : null} location={selected?.key ?? ""} />
         <InfoNote className="mb-3">
           {COMMON_NOTE} {changeNote(data)}
         </InfoNote>
-        <PromptRankingTables data={data} />
+        <PromptRankingTables data={data} where={selected && locations.length > 1 ? selected.label : null} />
       </section>
 
       <section>
@@ -984,12 +992,36 @@ export default async function ClientRankingsPage({
       </section>
 
       <BenchmarkBaseline benchmarks={data.benchmarksInRange} />
-    </div>
+    </AnswerViewerProvider>
   );
 }
 
 const COMMON_NOTE =
-  "Figures are from the most recent crawl, shown per platform regardless of the Models filter above. An answer that cites your site without naming you counts as #1, the same as a mention outside the AI's list.";
+  "Figures are from the most recent crawl, shown per platform regardless of the Models filter above. An answer that cites your site without naming you counts as #1, the same as a mention outside the AI's list. Click a rank or a prompt to read the full answer.";
+
+/** The Prompt Rankings title, with the team's download of the crawl's answers beside it. */
+function PromptRankingsTitle({ run, location }: { run: { id: string; date: string } | null; location: string }) {
+  const href = (format: string) =>
+    `/api/runs/${run!.id}/answers?format=${format}${location ? `&location=${encodeURIComponent(location)}` : ""}`;
+  const link = "font-medium text-blue-700 hover:underline dark:text-blue-400";
+  return (
+    <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">Prompt Rankings</h2>
+      {run && (
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          Download all answers from {run.date}:{" "}
+          <a href={href("xlsx")} className={link}>
+            Excel
+          </a>{" "}
+          ·{" "}
+          <a href={href("csv")} className={link}>
+            CSV
+          </a>
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** What the Prompt Rankings Change columns compare, for this view's data. */
 function changeNote(data: DashboardData): string {
@@ -1014,37 +1046,45 @@ function changeNote(data: DashboardData): string {
   return `Change needs at least two ${trainingSkipped ? "Live Search " : ""}crawls in this range.${training} Pick a "Compare To" period in the date picker to compare periods instead.`;
 }
 
-/** The Visibility Score card (with a location's name above it in the All locations view). */
+/**
+ * The header over a visibility chart (with a location's name in the All locations view): the
+ * figure for this view's filters and its most recent crawl. Compact since the "Where you stand"
+ * strip above carries the headline figures (2026-12-07).
+ */
 function VisibilityCard({ data, platformFilter, title }: { data: DashboardData; platformFilter: string | undefined; title?: string }) {
   const { headlineVisibility, headlineCrawl, comparisonHeadlineVisibility, comparisonHeadlineDate, hasComparison } = data;
   const scoreDelta =
     hasComparison && comparisonHeadlineVisibility != null ? headlineVisibility - comparisonHeadlineVisibility : null;
   return (
-    <div className="mb-3 rounded-lg border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
-      {title && <div className="mb-1 text-base font-semibold text-zinc-900 dark:text-zinc-100">{title}</div>}
-      <div className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Visibility Score</div>
-      <div className="mt-1 flex items-baseline gap-3">
-        <div className="text-3xl font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">{headlineVisibility.toFixed(1)}%</div>
-        {scoreDelta != null && (
-          <span
-            className={`text-sm font-medium tabular-nums ${
-              scoreDelta > 0
-                ? "text-emerald-600 dark:text-emerald-400"
-                : scoreDelta < 0
-                  ? "text-red-600 dark:text-red-400"
-                  : "text-zinc-400 dark:text-zinc-600"
-            }`}
-          >
-            {scoreDelta > 0 ? "▲" : scoreDelta < 0 ? "▼" : "–"} {Math.abs(scoreDelta).toFixed(1)}pp vs.{" "}
-            {comparisonHeadlineVisibility!.toFixed(1)}%{comparisonHeadlineDate ? ` (${comparisonHeadlineDate})` : ""}
-          </span>
-        )}
+    <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-1 rounded-lg border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
+      <div>
+        {title && <div className="text-base font-semibold text-zinc-900 dark:text-zinc-100">{title}</div>}
+        <div className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Visibility over time</div>
       </div>
-      <div className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-        {headlineCrawl
-          ? `Most recent crawl, ${headlineCrawl.date} · ${headlineCrawl.checks} check${headlineCrawl.checks === 1 ? "" : "s"}`
-          : "No crawls in this range"}
-        {platformFilter ? ` · ${PLATFORM_LABEL[platformFilter] ?? platformFilter} only` : ""}
+      <div className="text-right">
+        <div className="flex items-baseline justify-end gap-2">
+          <span className="text-lg font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">{headlineVisibility.toFixed(1)}%</span>
+          {scoreDelta != null && (
+            <span
+              className={`text-sm font-medium tabular-nums ${
+                scoreDelta > 0
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : scoreDelta < 0
+                    ? "text-red-600 dark:text-red-400"
+                    : "text-zinc-400 dark:text-zinc-600"
+              }`}
+            >
+              {scoreDelta > 0 ? "▲" : scoreDelta < 0 ? "▼" : "–"} {Math.abs(scoreDelta).toFixed(1)}pp vs.{" "}
+              {comparisonHeadlineVisibility!.toFixed(1)}%{comparisonHeadlineDate ? ` (${comparisonHeadlineDate})` : ""}
+            </span>
+          )}
+        </div>
+        <div className="text-xs text-zinc-500 dark:text-zinc-400">
+          {headlineCrawl
+            ? `Most recent crawl, ${headlineCrawl.date} · ${headlineCrawl.checks} check${headlineCrawl.checks === 1 ? "" : "s"}`
+            : "No crawls in this range"}
+          {platformFilter ? ` · ${PLATFORM_LABEL[platformFilter] ?? platformFilter} only` : ""}
+        </div>
       </div>
     </div>
   );
@@ -1083,9 +1123,24 @@ function PctWithChange({ pct, cell }: { pct: number | null; cell: ChangeCell }) 
   );
 }
 
-/** Prompt Rankings: a table per category, each platform with its own Rank and Change. */
-function PromptRankingTables({ data }: { data: DashboardData }) {
-  const { promptRankings, platformsAvailable } = data;
+/** Prompt Rankings: a table per category, each platform with its own Rank and Change. A rank or a prompt opens the answer viewer. */
+function PromptRankingTables({ data, where = null }: { data: DashboardData; where?: string | null }) {
+  const { promptRankings, platformsAvailable, figureRun } = data;
+  const requestFor = (p: PromptRankRow, platform: string): OpenRequest => ({
+    prompt: p.text,
+    where,
+    date: figureRun?.date ?? null,
+    platform,
+    answers: platformsAvailable.map((pl) => {
+      const cell = p.platforms[pl];
+      return {
+        platform: pl,
+        label: PLATFORM_LABEL[pl] ?? pl,
+        id: cell?.answerId ?? null,
+        rank: cell?.avgRank != null ? Math.round(cell.avgRank) : null,
+      };
+    }),
+  });
   if (promptRankings.length === 0) {
     return (
       <div className="rounded-lg border border-zinc-200 bg-white px-4 py-10 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
@@ -1155,13 +1210,27 @@ function PromptRankingTables({ data }: { data: DashboardData }) {
               <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
                 {prompts.map((p) => (
                   <tr key={p.key} className="bg-white dark:bg-zinc-950">
-                    <td className={`${PROMPT_COL} bg-white px-4 py-2 text-zinc-700 dark:bg-zinc-950 dark:text-zinc-300`}>{p.text}</td>
+                    <td className={`${PROMPT_COL} bg-white px-4 py-2 text-zinc-700 dark:bg-zinc-950 dark:text-zinc-300`}>
+                      <AnswerButton
+                        request={requestFor(p, platformsAvailable.find((pl) => p.platforms[pl]?.answerId) ?? platformsAvailable[0])}
+                        title="Read the AI answers to this prompt"
+                        className="-mx-1 px-1 text-left"
+                      >
+                        {p.text}
+                      </AnswerButton>
+                    </td>
                     {platformsAvailable.map((platform) => {
                       const cell = p.platforms[platform];
                       return (
                         <Fragment key={platform}>
                           <td className="border-l border-zinc-100 px-1.5 py-2 text-right tabular-nums whitespace-nowrap dark:border-zinc-900">
-                            {cell?.avgRank != null ? cell.avgRank.toFixed(1) : "—"}
+                            <AnswerButton
+                              request={requestFor(p, platform)}
+                              title={`Read ${PLATFORM_LABEL[platform] ?? platform}'s answer`}
+                              className="-mx-1 px-1"
+                            >
+                              {cell?.avgRank != null ? cell.avgRank.toFixed(1) : "—"}
+                            </AnswerButton>
                           </td>
                           <td className="px-1.5 py-2 text-right tabular-nums whitespace-nowrap" title={cell?.changeTitle ?? undefined}>
                             {cell?.movement == null ? (

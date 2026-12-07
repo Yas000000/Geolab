@@ -9,6 +9,7 @@ import { citationTrackedRuns, shortUrl, siteDomain, summarizeCitations, type Cit
 import { summarizeMentionBacking, type BackingCounts } from "@/lib/mention-backing";
 import { requireTab } from "@/lib/viewer";
 import { InfoNote } from "@/components/info-note";
+import { ClientHeadline } from "@/components/client-headline";
 
 export const dynamic = "force-dynamic";
 
@@ -257,6 +258,7 @@ export default async function ClientCitationsPage({
           {selected.id ? ": answers searched as if from there." : ": answers searched with no location set."}
         </p>
       )}
+      <ClientHeadline clientId={id} location={locationParam} />
 
       {locations.length > 0 && !selected ? (
         <AllLocations

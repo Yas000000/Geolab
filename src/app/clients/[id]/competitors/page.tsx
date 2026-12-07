@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { CompetitorManager } from "@/components/competitor-manager";
 import { requireTab } from "@/lib/viewer";
+import { ClientHeadline } from "@/components/client-headline";
 import { InfoNote } from "@/components/info-note";
 
 export const dynamic = "force-dynamic";
@@ -18,8 +19,15 @@ async function getClient(id: string) {
   });
 }
 
-export default async function ClientCompetitorsPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ClientCompetitorsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
   const { id } = await params;
+  const locationParam = (await searchParams).location;
   const viewer = await requireTab(id, "competitors");
   const client = await getClient(id);
   if (!client) notFound();
@@ -33,6 +41,8 @@ export default async function ClientCompetitorsPage({ params }: { params: Promis
         <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">{client.name}</h1>
         {client.domain && <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{client.domain}</p>}
       </header>
+
+      <ClientHeadline clientId={id} location={typeof locationParam === "string" ? locationParam : ""} />
 
       {ownBrand && (
         <div className="mb-6 flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm dark:border-blue-900 dark:bg-blue-950/40">

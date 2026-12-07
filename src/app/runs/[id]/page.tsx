@@ -214,6 +214,18 @@ export default async function RunPage({
             {duration && <> · {duration}</>}
             {run.triggeredBy && <> · triggered by {run.triggeredBy}</>}
           </div>
+          {answers.length > 0 && (
+            <div className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
+              Download all {answers.length} answers:{" "}
+              <a href={`/api/runs/${run.id}/answers?format=xlsx`} className="font-medium text-blue-700 hover:underline dark:text-blue-400">
+                Excel
+              </a>{" "}
+              ·{" "}
+              <a href={`/api/runs/${run.id}/answers?format=csv`} className="font-medium text-blue-700 hover:underline dark:text-blue-400">
+                CSV
+              </a>
+            </div>
+          )}
         </header>
 
         {run.status === "FAILED" && (

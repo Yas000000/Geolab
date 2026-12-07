@@ -12,6 +12,7 @@ import {
 } from "@/lib/date-range";
 import { estimateDirectAi, estimateDirectAiSessions } from "@/lib/ai-traffic";
 import { requireTab } from "@/lib/viewer";
+import { ClientHeadline } from "@/components/client-headline";
 import { InfoNote } from "@/components/info-note";
 
 export const dynamic = "force-dynamic";
@@ -269,6 +270,8 @@ export default async function ClientTrafficPage({
           )}
         </p>
       )}
+
+      <ClientHeadline clientId={id} location={typeof sp.location === "string" ? sp.location : ""} />
 
       {noSiteData ? (
         <div className="rounded-lg border border-zinc-200 bg-white px-4 py-10 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
