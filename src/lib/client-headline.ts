@@ -5,9 +5,10 @@ import { competitorStats, nameKeys } from "@/lib/competitor-table";
 
 // The headline strip at the top of every client tab ("Where you stand", the user's request,
 // 2026-12-07, item 1 of the GUI plan in Documents\GEO Portal GUI Research): five figures
-// from the client's latest Live Search, each with its change since the Live Search before
-// it and since the start of the campaign, plus where the client ranks among the brands
-// the answers name. Each figure uses the formula the rest of the portal already uses:
+// from the client's latest Live Search, each with its change since the start of the campaign
+// (only that: the user took out the change since the previous Live Search, 2026-12-07), plus
+// where the client ranks among the brands the answers name. Each figure uses the formula the
+// rest of the portal already uses:
 //   Visibility        answers naming the client (its site counts) / answers   (scoreMetrics, as Performance)
 //   Top 3             answers ranking the client in the top three / answers   (scoreMetrics, as Performance)
 //   Average position  the client's rank when named                            (scoreMetrics, as the reports)
@@ -23,7 +24,6 @@ export type HeadlineMetricKey = "visibility" | "top3" | "position" | "sov" | "ci
 export interface HeadlineMetric {
   now: number | null;
   // Percentage points for the % figures; for position, places moved up (+ = better, a lower rank).
-  sinceLast: number | null;
   sinceStart: number | null;
 }
 
@@ -32,7 +32,6 @@ export interface HeadlineGroup {
   label: string | null; // the location's name; null for a client without locations
   date: Date; // the latest Live Search with answers here
   answers: number;
-  previousDate: Date | null; // the Live Search before it, when there is one
   start: { date: Date; fromBenchmark: boolean; source: string } | null;
   metrics: Record<HeadlineMetricKey, HeadlineMetric>;
   // Where the client ranks among the brands the latest answers name, by how often each is named
@@ -131,13 +130,12 @@ export async function clientHeadline(clientId: string, location: string): Promis
   const plan = shown.map((g) => {
     const list = runsFor.get(g.key)!;
     const latest = list.at(-1)!;
-    const previous = list.length > 1 ? list.at(-2)! : null;
     const first = !bench && list[0].id !== latest.id ? list[0] : null;
-    return { ...g, latest, previous, first };
+    return { ...g, latest, first };
   });
 
-  // The answers these groups need: their latest, previous and (no benchmark) first Live Search.
-  const runIds = [...new Set(plan.flatMap((p) => [p.latest.id, p.previous?.id, p.first?.id]).filter((x): x is string => !!x))];
+  // The answers these groups need: their latest and (no benchmark) first Live Search.
+  const runIds = [...new Set(plan.flatMap((p) => [p.latest.id, p.first?.id]).filter((x): x is string => !!x))];
   const locationFilter = located && location ? { locationId: location === "none" ? null : location } : {};
   const answers = await prisma.rawResponse.findMany({
     where: { runId: { in: runIds }, responseText: { not: "" }, ...locationFilter },
@@ -202,11 +200,10 @@ export async function clientHeadline(clientId: string, location: string): Promis
   return plan.map((p) => {
     const latestAnswers = answersOf(p.latest.id, p.key);
     const now = figures(latestAnswers);
-    const prev = p.previous ? figures(answersOf(p.previous.id, p.key)) : null;
     const start = fromBench ?? (p.first ? figures(answersOf(p.first.id, p.key)) : null);
     const metric = (k: keyof Figures): HeadlineMetric => {
       const change = k === "position" ? climb : diff;
-      return { now: now[k], sinceLast: prev ? change(now[k], prev[k]) : null, sinceStart: start ? change(now[k], start[k]) : null };
+      return { now: now[k], sinceStart: start ? change(now[k], start[k]) : null };
     };
 
     const stats = competitorStats(latestAnswers, ownBrand);
@@ -217,7 +214,6 @@ export async function clientHeadline(clientId: string, location: string): Promis
       label: p.label,
       date: p.latest.startedAt,
       answers: latestAnswers.length,
-      previousDate: p.previous?.startedAt ?? null,
       start: bench
         ? { date: bench.snapshotDate, fromBenchmark: true, source: bench.source }
         : p.first

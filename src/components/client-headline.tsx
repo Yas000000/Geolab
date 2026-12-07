@@ -45,9 +45,9 @@ function standingSentence(g: HeadlineGroup, short = false): React.ReactNode {
   );
 }
 
-/** A change line: "+2.3 pts since Nov 23", "Up 0.4 since start"; green better, red worse. */
-function Change({ metric, which, label, missing }: { metric: { key: HeadlineMetricKey; m: HeadlineMetric }; which: "sinceLast" | "sinceStart"; label: string; missing: string }) {
-  const v = metric.m[which];
+/** The change since the start: "+2.3 pts since start", "Up 0.4 since start"; green better, red worse. */
+function Change({ metric, label, missing }: { metric: { key: HeadlineMetricKey; m: HeadlineMetric }; label: string; missing: string }) {
+  const v = metric.m.sinceStart;
   if (v == null) return <div className="text-xs text-zinc-400 dark:text-zinc-500">{missing}</div>;
   const isPosition = metric.key === "position";
   const flat = Math.abs(v) < 0.05;
@@ -65,18 +65,8 @@ function Change({ metric, which, label, missing }: { metric: { key: HeadlineMetr
   );
 }
 
-function changeLabels(g: HeadlineGroup) {
-  return {
-    last: g.previousDate ? `since ${day(g.previousDate)}` : "",
-    lastMissing: g.previousDate ? "Not measured before" : "First Live Search",
-    start: "since start",
-    startMissing: g.start ? "Not measured at start" : "No starting point yet",
-  };
-}
-
 function MetricCell({ g, metricKey, size }: { g: HeadlineGroup; metricKey: HeadlineMetricKey; size: "tile" | "row" }) {
   const m = g.metrics[metricKey];
-  const l = changeLabels(g);
   const metric = { key: metricKey, m };
   return (
     <>
@@ -85,9 +75,8 @@ function MetricCell({ g, metricKey, size }: { g: HeadlineGroup; metricKey: Headl
       >
         {value(metricKey, m.now)}
       </div>
-      <div className="mt-1 space-y-0.5">
-        <Change metric={metric} which="sinceLast" label={l.last} missing={l.lastMissing} />
-        <Change metric={metric} which="sinceStart" label={l.start} missing={l.startMissing} />
+      <div className="mt-1">
+        <Change metric={metric} label="since start" missing={g.start ? "Not measured at start" : "No starting point yet"} />
       </div>
     </>
   );
@@ -117,9 +106,8 @@ function About({ located, startFromBenchmark }: { located: boolean; startFromBen
           one of your web pages as a source.
         </p>
         <p>
-          Changes are in percentage points (pts), or places for average position, against the Live Search before and
-          against the start of your campaign: your first report (usually the Initial Site Analysis), else your first
-          Live Search.
+          Changes are since the start of your campaign, in percentage points (pts), or places for average position. The
+          start is your first report (usually the Initial Site Analysis), else your first Live Search.
           {startFromBenchmark && " A first report that didn't measure citing counts as 0."}
           {located && startFromBenchmark && " The same first report is the start for every location."}
         </p>
