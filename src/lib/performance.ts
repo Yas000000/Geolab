@@ -25,14 +25,13 @@ export interface CampaignCitations {
  * A tile's change since the start: the mean start and the mean now over the campaigns that
  * have both (so now - start = changePts), and how many those are. Campaigns with no start
  * figure are left out (citing: a start benchmark that didn't measure it counts as 0, see
- * CampaignCitations.startPct). assumedZero = starts counted as 0 that way.
+ * CampaignCitations.startPct).
  */
 export interface SinceStart {
   start: number | null;
   now: number | null;
   changePts: number | null;
   n: number;
-  assumedZero: number;
 }
 
 export interface CampaignSnapshot {
@@ -78,6 +77,10 @@ export interface PerformanceData {
 
 /** How many months each tile's trend line covers, this one included (the user's call, 2026-11-30: 6, was 12). */
 export const TREND_MONTHS = 6;
+
+/** The page's and the exports' order: highest visibility first, campaigns without a Live Search yet at the end. */
+export const byVisibility = (campaigns: CampaignSnapshot[]) =>
+  [...campaigns].sort((x, y) => (y.latest?.visibilityPct ?? -1) - (x.latest?.visibilityPct ?? -1));
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, c) => a + c, 0) / xs.length : null);
 
@@ -252,11 +255,11 @@ export async function performanceData(): Promise<PerformanceData> {
     add(trends.citing, cit);
   }
 
-  const sinceStart = (pairs: [number | null, number][], assumedZero = 0): SinceStart => {
+  const sinceStart = (pairs: [number | null, number][]): SinceStart => {
     const known = pairs.filter((x): x is [number, number] => x[0] != null);
     const start = mean(known.map(([s]) => s));
     const now = mean(known.map(([, n]) => n));
-    return { start, now, changePts: start != null && now != null ? now - start : null, n: known.length, assumedZero };
+    return { start, now, changePts: start != null && now != null ? now - start : null, n: known.length };
   };
 
   return {
@@ -275,10 +278,7 @@ export async function performanceData(): Promise<PerformanceData> {
       sinceStart: {
         visibility: sinceStart(live.map((c) => [c.start?.visibilityPct ?? null, c.latest!.visibilityPct])),
         top3: sinceStart(live.map((c) => [c.startTop3, c.latest!.top3Pct])),
-        citing: sinceStart(
-          cited.map((c) => [c.citations!.startPct, c.citations!.pct]),
-          cited.filter((c) => c.citations!.startAssumedZero).length,
-        ),
+        citing: sinceStart(cited.map((c) => [c.citations!.startPct, c.citations!.pct])),
       },
     },
     trends,

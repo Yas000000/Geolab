@@ -2,7 +2,8 @@ import { requireTeamPage } from "@/lib/viewer";
 import { PAGE_WIDTH } from "@/lib/page-width";
 import { InfoNote } from "@/components/info-note";
 import { formatDisplayDate } from "@/lib/date-range";
-import { performanceData, TREND_MONTHS, type CampaignSnapshot, type SinceStart } from "@/lib/performance";
+import { byVisibility, performanceData, TREND_MONTHS, type CampaignSnapshot, type SinceStart } from "@/lib/performance";
+import { PerformanceExport } from "@/components/performance-export";
 import { StartNowChart, TileTrend, type StartNowRow, type TileTrendPoint } from "@/components/performance-charts";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,18 @@ const pct = (v: number | null | undefined, digits = 1) => (v == null ? "—" : `
 const day = (d: Date) => formatDisplayDate(d, true);
 const per100 = (v: number) => Math.round(v);
 
+// Save as PDF prints the page: landscape letter, the chart colors kept, rows and boxes not split
+// across sheets. The account bar and the export buttons hide themselves (print:hidden).
+const PRINT_CSS = `
+@page { size: letter landscape; margin: 0.4in; }
+@media print {
+  html, body { background: #fff !important; }
+  .perf { background: #fff !important; }
+  .perf * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .perf .perf-keep, .perf tr { break-inside: avoid; }
+}
+`;
+
 function Points({ value }: { value: number | null }) {
   if (value == null) return <span className="text-zinc-400 dark:text-zinc-600">—</span>;
   const tone = value > 0.05 ? "text-emerald-600 dark:text-emerald-400" : value < -0.05 ? "text-red-600 dark:text-red-400" : "text-zinc-500";
@@ -31,17 +44,12 @@ function Points({ value }: { value: number | null }) {
   );
 }
 
-/** "up from 16 when we started" for every client; a separate sentence when only some had the figure at the start. */
+/** "up from 16 when we started" when every client has a start; a separate sentence when only some do. */
 function sinceStartWords(s: SinceStart, total: number): { clause: string; sentence: string } {
   if (s.start == null || s.now == null) return { clause: "", sentence: "" };
   if (s.n === total) {
     const dir = s.now > s.start ? "up from" : s.now < s.start ? "down from" : "unchanged from";
-    const zero = s.assumedZero
-      ? s.assumedZero === 1
-        ? " The first report for 1 client didn't measure this, so it starts at 0."
-        : ` The first reports for ${s.assumedZero} clients didn't measure this, so they start at 0.`
-      : "";
-    return { clause: `, ${dir} ${per100(s.start)} when we started`, sentence: zero };
+    return { clause: `, ${dir} ${per100(s.start)} when we started`, sentence: "" };
   }
   const who = `${s.n} client${s.n === 1 ? "" : "s"} whose first report measured this`;
   return { clause: "", sentence: ` For the ${who}, it went from ${per100(s.start)} to ${per100(s.now)} of every 100.` };
@@ -63,7 +71,7 @@ function Tile({
   unit: "%" | "pts";
 }) {
   return (
-    <div className={`${card} flex flex-col`}>
+    <div className={`${card} perf-keep flex flex-col`}>
       <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{label}</div>
       <div className="mt-1 text-3xl font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">{value}</div>
       {since && since.s.n > 0 && (
@@ -101,7 +109,7 @@ export default async function PerformancePage() {
   const { campaigns, averages: a, trends } = await performanceData();
 
   // Highest visibility first; campaigns without a Live Search yet at the end.
-  const sorted = [...campaigns].sort((x, y) => (y.latest?.visibilityPct ?? -1) - (x.latest?.visibilityPct ?? -1));
+  const sorted = byVisibility(campaigns);
   const live = sorted.filter((c): c is Live => !!c.latest);
   const visibilityRows: StartNowRow[] = live.map((c) => ({
     id: c.id,
@@ -132,13 +140,18 @@ export default async function PerformancePage() {
   const citingSince = sinceStartWords(ss.citing, a.withCitations);
 
   return (
-    <div className="min-h-full bg-zinc-50 dark:bg-black">
-      <div className={`mx-auto ${PAGE_WIDTH} px-4 py-6 sm:px-6 md:py-10`}>
-        <header className="mb-6">
-          <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">Performance</h1>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            How often AI tools recommend our clients, and how that has changed since we started.
-          </p>
+    <div className="perf min-h-full bg-zinc-50 dark:bg-black">
+      <style>{PRINT_CSS}</style>
+      <div className={`mx-auto ${PAGE_WIDTH} px-4 py-6 sm:px-6 md:py-10 print:max-w-none print:p-0`}>
+        <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">Performance</h1>
+            <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+              How often AI tools recommend our clients, and how that has changed since we started.
+              <span className="hidden print:inline"> As of {formatDisplayDate(new Date())}.</span>
+            </p>
+          </div>
+          <PerformanceExport />
         </header>
 
         <section className="mb-10">
@@ -187,7 +200,7 @@ export default async function PerformancePage() {
           </dl>
         </section>
 
-        <section className="mb-10">
+        <section className="mb-10 print:break-before-page">
           <h2 className={sectionTitle}>All Clients at a Glance</h2>
           <InfoNote className="mt-2">
             Each box gives one average across all clients that have had a Live Search, with a sentence saying what it
@@ -196,7 +209,7 @@ export default async function PerformancePage() {
             clients, because some clients joined more recently. The colored figure under a number is the change since
             we started with each client, in percentage points: green is up, red is down.
           </InfoNote>
-          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4">
             <Tile
               label="Average visibility"
               value={pct(a.visibilityNow)}
@@ -246,8 +259,8 @@ export default async function PerformancePage() {
             />
           </div>
 
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <div className={card}>
+          <div className="mt-4 grid gap-4 lg:grid-cols-2 print:grid-cols-2">
+            <div className={`${card} perf-keep`}>
               <div className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                 Visibility: where each client started and where it is now
               </div>
@@ -258,7 +271,7 @@ export default async function PerformancePage() {
               </p>
               <StartNowChart rows={visibilityRows} />
             </div>
-            <div className={card}>
+            <div className={`${card} perf-keep`}>
               <div className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">
                 Citing your site: where each client started and where it is now
               </div>
@@ -271,7 +284,7 @@ export default async function PerformancePage() {
           </div>
         </section>
 
-        <section>
+        <section className="print:break-before-page">
           <h2 className={sectionTitle}>Each Client</h2>
           <InfoNote className="mt-2">
             One row per client, with the best performer first. What each column means is explained below the table.

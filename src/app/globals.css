@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* Dark mode is for screens only, so printing (Save as PDF on Performance) always comes out
+   light: printed from a dark-mode computer it was black boxes and white-on-white titles. */
+@custom-variant dark (@media screen and (prefers-color-scheme: dark));
+
 :root {
   --background: #ffffff;
   --foreground: #171717;
@@ -19,7 +23,7 @@
   --color-brand: #ec1912;
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root {
     --background: #0a0a0a;
     --foreground: #ededed;
