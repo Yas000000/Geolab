@@ -2,7 +2,7 @@ import { requireTeamPage } from "@/lib/viewer";
 import { PAGE_WIDTH } from "@/lib/page-width";
 import { InfoNote } from "@/components/info-note";
 import { formatDisplayDate } from "@/lib/date-range";
-import { performanceData, TREND_MONTHS, type CampaignSnapshot } from "@/lib/performance";
+import { performanceData, TREND_MONTHS, type CampaignSnapshot, type SinceStart } from "@/lib/performance";
 import { StartNowChart, TileTrend, type StartNowRow, type TileTrendPoint } from "@/components/performance-charts";
 
 export const dynamic = "force-dynamic";
@@ -31,15 +31,33 @@ function Points({ value }: { value: number | null }) {
   );
 }
 
+/** "up from 16 when we started" for every client; a separate sentence when only some had the figure at the start. */
+function sinceStartWords(s: SinceStart, total: number): { clause: string; sentence: string } {
+  if (s.start == null || s.now == null) return { clause: "", sentence: "" };
+  if (s.n === total) {
+    const dir = s.now > s.start ? "up from" : s.now < s.start ? "down from" : "unchanged from";
+    const zero = s.assumedZero
+      ? s.assumedZero === 1
+        ? " The first report for 1 client didn't measure this, so it starts at 0."
+        : ` The first reports for ${s.assumedZero} clients didn't measure this, so they start at 0.`
+      : "";
+    return { clause: `, ${dir} ${per100(s.start)} when we started`, sentence: zero };
+  }
+  const who = `${s.n} client${s.n === 1 ? "" : "s"} whose first report measured this`;
+  return { clause: "", sentence: ` For the ${who}, it went from ${per100(s.start)} to ${per100(s.now)} of every 100.` };
+}
+
 function Tile({
   label,
   value,
+  since,
   sub,
   trend,
   unit,
 }: {
   label: string;
   value: React.ReactNode;
+  since?: { s: SinceStart; total: number }; // the change since the start, under the figure
   sub: React.ReactNode;
   trend: TileTrendPoint[];
   unit: "%" | "pts";
@@ -48,6 +66,15 @@ function Tile({
     <div className={`${card} flex flex-col`}>
       <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{label}</div>
       <div className="mt-1 text-3xl font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">{value}</div>
+      {since && since.s.n > 0 && (
+        <div className="mt-0.5 text-sm font-semibold">
+          <Points value={since.s.changePts} />
+          <span className="font-normal text-zinc-500 dark:text-zinc-400">
+            {" "}
+            since start{since.s.n < since.total ? ` (${since.s.n} of ${since.total} clients)` : ""}
+          </span>
+        </div>
+      )}
       <div className="mt-1 flex-1 text-sm leading-snug text-zinc-600 dark:text-zinc-400">{sub}</div>
       <div className="mt-3 text-[11px] font-medium uppercase tracking-wide text-zinc-400 dark:text-zinc-500">
         Last {TREND_MONTHS} months
@@ -92,11 +119,17 @@ export default async function PerformancePage() {
       name: c.name,
       start: c.citations!.startPct,
       startLabel:
-        c.citations!.startPct != null && c.start ? `${c.start.label}, ${day(c.start.date)}` : "not recorded in its benchmark",
+        c.citations!.startPct != null && c.start
+          ? `${c.start.label}, ${day(c.start.date)}${c.citations!.startAssumedZero ? ": not measured, counted as 0" : ""}`
+          : "no starting figure",
       now: c.citations!.pct,
       nowLabel: `${c.citations!.citing} of ${c.citations!.answers} answers, ${c.citations!.ownPages} own pages`,
     }));
   const clients = (n: number) => `${n} client${n === 1 ? "" : "s"}`;
+  const ss = a.sinceStart;
+  const visSince = sinceStartWords(ss.visibility, a.withLive);
+  const top3Since = sinceStartWords(ss.top3, a.withLive);
+  const citingSince = sinceStartWords(ss.citing, a.withCitations);
 
   return (
     <div className="min-h-full bg-zinc-50 dark:bg-black">
@@ -160,16 +193,18 @@ export default async function PerformancePage() {
             Each box gives one average across all clients that have had a Live Search, with a sentence saying what it
             means. The small line under each number shows how that average moved over the last {TREND_MONTHS} months:
             point at a month to see its figure and how many clients it includes. Earlier months can include fewer
-            clients, because some clients joined more recently.
+            clients, because some clients joined more recently. The colored figure under a number is the change since
+            we started with each client, in percentage points: green is up, red is down.
           </InfoNote>
           <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Tile
               label="Average visibility"
               value={pct(a.visibilityNow)}
+              since={{ s: ss.visibility, total: a.withLive }}
               sub={
                 a.visibilityNow == null
                   ? "No client has had a Live Search yet."
-                  : `On average, ${per100(a.visibilityNow)} of every 100 AI answers mention the client by name or link to its website. Higher is better. Based on ${clients(a.withLive)}.`
+                  : `On average, ${per100(a.visibilityNow)} of every 100 AI answers mention the client by name or link to its website${visSince.clause}.${visSince.sentence} Higher is better. Based on ${clients(a.withLive)}.`
               }
               trend={trends.visibility}
               unit="%"
@@ -188,10 +223,11 @@ export default async function PerformancePage() {
             <Tile
               label="Average top 3"
               value={pct(a.top3Pct)}
+              since={{ s: ss.top3, total: a.withLive }}
               sub={
                 a.top3Pct == null
                   ? "No client has had a Live Search yet."
-                  : `On average, ${per100(a.top3Pct)} of every 100 answers list the client among the first three companies named. Being near the top matters more than just being on the list.`
+                  : `On average, ${per100(a.top3Pct)} of every 100 answers list the client among the first three companies named${top3Since.clause}.${top3Since.sentence} Being near the top matters more than just being on the list.`
               }
               trend={trends.top3}
               unit="%"
@@ -199,10 +235,11 @@ export default async function PerformancePage() {
             <Tile
               label="Average citing your site"
               value={pct(a.citingPct)}
+              since={{ s: ss.citing, total: a.withCitations }}
               sub={
                 a.citingPct == null
                   ? "No client has had a Live Search with sources yet."
-                  : `On average, ${per100(a.citingPct)} of every 100 answers use the client's own website as a source. Across all clients, the AI tools used ${a.ownPages.toLocaleString()} different client web pages.`
+                  : `On average, ${per100(a.citingPct)} of every 100 answers use the client's own website as a source${citingSince.clause}.${citingSince.sentence} Across all clients, the AI tools used ${a.ownPages.toLocaleString()} different client web pages.`
               }
               trend={trends.citing}
               unit="%"
@@ -227,7 +264,7 @@ export default async function PerformancePage() {
               </div>
               <p className="mb-3 mt-1 text-xs leading-relaxed text-zinc-500 dark:text-zinc-400">
                 The same layout for how often answers use the client&apos;s own website as a source. Some first reports
-                didn&apos;t measure this, so those clients have no gray bar.
+                didn&apos;t measure this, so those clients start at 0.
               </p>
               <StartNowChart rows={citingRows} />
             </div>
@@ -364,8 +401,8 @@ export default async function PerformancePage() {
             </Term>
             <Term term="Citing Your Site">
               Out of every 100 answers, how many use one of the client&apos;s own web pages as a source. It shows the
-              AI tools trust the client&apos;s website. When the first report measured it too, the starting figure and
-              the change are shown underneath.
+              AI tools trust the client&apos;s website. The starting figure and the change are shown underneath. When
+              the first report didn&apos;t measure it, the start counts as 0.
             </Term>
             <Term term="Own Pages Cited">
               How many different pages of the client&apos;s website the AI tools used as sources in the latest Live

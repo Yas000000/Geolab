@@ -14,7 +14,25 @@ export interface CampaignCitations {
   citing: number; // answers citing the client's site (a source on it, or its address in the text)
   pct: number;
   ownPages: number; // different pages of the client's site among the sources
-  startPct: number | null; // the start benchmark's own figure, when it has one
+  // At the start: the benchmark's own figure, or the first Live Search's. A start benchmark that didn't
+  // measure it counts as 0 (the user's call, 2026-12-07, for AKIC, Peerless VR, Scottsdale Mint, Vision
+  // Care Direct and Yellowbrick; the reports' rule too, zeroFillBenchmark): startAssumedZero.
+  startPct: number | null;
+  startAssumedZero: boolean;
+}
+
+/**
+ * A tile's change since the start: the mean start and the mean now over the campaigns that
+ * have both (so now - start = changePts), and how many those are. Campaigns with no start
+ * figure are left out (citing: a start benchmark that didn't measure it counts as 0, see
+ * CampaignCitations.startPct). assumedZero = starts counted as 0 that way.
+ */
+export interface SinceStart {
+  start: number | null;
+  now: number | null;
+  changePts: number | null;
+  n: number;
+  assumedZero: number;
 }
 
 export interface CampaignSnapshot {
@@ -24,6 +42,7 @@ export interface CampaignSnapshot {
   latest: (ScoreMetrics & { date: Date }) | null; // the latest Live Search; null = none yet
   start: { visibilityPct: number; date: Date; label: string } | null;
   changePts: number | null; // latest visibility minus start, percentage points
+  startTop3: number | null; // top 3 at the start (a benchmark's stated or worked-out figure), when known
   citations: CampaignCitations | null; // null = no Live Search, or one from before citations were saved
 }
 
@@ -48,6 +67,8 @@ export interface PerformanceData {
     citingPct: number | null; // mean share of answers citing the client's site
     ownPages: number; // client pages cited, all campaigns together
     withCitations: number;
+    // Each tile's change since the start (the user's request, 2026-12-07: since the campaigns began, not monthly).
+    sinceStart: { visibility: SinceStart; top3: SinceStart; citing: SinceStart };
   };
   // The tiles' figures month by month over the last TREND_MONTHS months (this one included): each
   // campaign counts with its latest figure by the end of the month, from its benchmarks, update
@@ -175,6 +196,12 @@ export async function performanceData(): Promise<PerformanceData> {
     pointsOf.set(c.id, points);
 
     const summary = latestRun ? citationsOf(latestRun.id, c.domain) : null;
+    const startTop3 = bench
+      ? benchmarkPromptFigures(bench.ownVisibilityPct, bench.prompts, { rank1Count: bench.ownRank1Count, top3Pct: bench.ownTop3Pct }).top3Pct
+      : start
+        ? score(firstRun!.id).top3Pct
+        : null;
+    const startCiting = bench ? (bench.ownSiteCitedPct ?? 0) : start ? (citationsOf(firstRun!.id, c.domain)?.ownSitePct ?? null) : null;
     return {
       id: c.id,
       name: c.name,
@@ -182,12 +209,14 @@ export async function performanceData(): Promise<PerformanceData> {
       latest,
       start,
       changePts: latest && start ? latest.visibilityPct - start.visibilityPct : null,
+      startTop3,
       citations: summary && {
         answers: summary.answers,
         citing: summary.answersCitingOwnSite,
         pct: summary.ownSitePct,
         ownPages: summary.pages.filter((p) => p.isOwn).length,
-        startPct: bench?.ownSiteCitedPct ?? null,
+        startPct: startCiting,
+        startAssumedZero: !!bench && bench.ownSiteCitedPct == null,
       },
     };
   });
@@ -223,6 +252,13 @@ export async function performanceData(): Promise<PerformanceData> {
     add(trends.citing, cit);
   }
 
+  const sinceStart = (pairs: [number | null, number][], assumedZero = 0): SinceStart => {
+    const known = pairs.filter((x): x is [number, number] => x[0] != null);
+    const start = mean(known.map(([s]) => s));
+    const now = mean(known.map(([, n]) => n));
+    return { start, now, changePts: start != null && now != null ? now - start : null, n: known.length, assumedZero };
+  };
+
   return {
     campaigns,
     averages: {
@@ -236,6 +272,14 @@ export async function performanceData(): Promise<PerformanceData> {
       citingPct: mean(cited.map((c) => c.citations!.pct)),
       ownPages: cited.reduce((a, c) => a + c.citations!.ownPages, 0),
       withCitations: cited.length,
+      sinceStart: {
+        visibility: sinceStart(live.map((c) => [c.start?.visibilityPct ?? null, c.latest!.visibilityPct])),
+        top3: sinceStart(live.map((c) => [c.startTop3, c.latest!.top3Pct])),
+        citing: sinceStart(
+          cited.map((c) => [c.citations!.startPct, c.citations!.pct]),
+          cited.filter((c) => c.citations!.startAssumedZero).length,
+        ),
+      },
     },
     trends,
   };
