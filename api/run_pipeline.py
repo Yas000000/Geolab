@@ -242,6 +242,8 @@ async def run_pipeline(payload: RunPipelineRequest) -> dict:
             "responseText": result.response,
             "error": result.error,
             "citations": result.citations,
+            # Live Search only: the web searches the platform ran (None = not recorded).
+            "searches": result.searches if payload.live_search else None,
             "parsed": {
                 "mentioned": parsed.mentioned,
                 "rank": parsed.rank,

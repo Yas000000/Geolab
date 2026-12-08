@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { FileText, MousePointerClick, Quote, Send, Settings, Target, Trophy, Users, type LucideIcon } from "lucide-react";
+import { FileText, MousePointerClick, Quote, Search, Send, Settings, Target, Trophy, Users, type LucideIcon } from "lucide-react";
 
 // Each tab's icon (the user's request, 2026-12-07: icons in the side menu), from the same set as
 // the section headings (src/components/ui-icons.tsx).
@@ -11,7 +11,8 @@ const NAV_ITEMS: { segment: string; label: string; icon: LucideIcon }[] = [
   { segment: "traffic", label: "GEO Traffic", icon: MousePointerClick },
   { segment: "rankings", label: "GEO Rankings", icon: Trophy },
   { segment: "citations", label: "Citations", icon: Quote },
-  // Team only: not one of CLIENT_TABS (src/lib/auth.ts), so a client login's list never includes it.
+  // Team only, these two: not among CLIENT_TABS (src/lib/auth.ts), so a client login's list never includes them.
+  { segment: "searches", label: "AI Searches", icon: Search },
   { segment: "backlinks", label: "Backlink Targets", icon: Target },
   { segment: "outreach", label: "Outreach Plan", icon: Send },
   { segment: "competitors", label: "Competitors", icon: Users },

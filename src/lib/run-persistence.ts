@@ -36,6 +36,8 @@ interface PipelineResultCell {
   // Live Search only; absent/empty for Training Search. spans: the parts of
   // responseText the page backs (see Citation.spans in schema.prisma).
   citations?: { url: string; title: string | null; domain: string; spans?: [number, number][] }[];
+  // Live Search only: the web searches the platform ran ([] = none); null/absent = not recorded.
+  searches?: string[] | null;
   parsed: {
     mentioned: boolean;
     rank: number | null;
@@ -220,6 +222,8 @@ export async function callPipelineAndPersist(params: {
           locationId: r.locationId ?? null,
           modelId: r.modelId,
           responseText: r.responseText,
+          // Left out (null, "not recorded") unless the pipeline sent a list.
+          ...(Array.isArray(r.searches) ? { searchQueries: r.searches.filter((q) => typeof q === "string") } : {}),
           citations: {
             create: (r.citations ?? []).map((c, i) => ({
               position: i + 1,

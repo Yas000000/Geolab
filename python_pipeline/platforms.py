@@ -31,6 +31,81 @@ class PlatformResult:
     # the parts of `response` that page backs (see _attach_spans); absent
     # when the platform gives none (Perplexity) or none could be placed.
     citations: list = field(default_factory=list)
+    # Live Search only: the web searches the platform ran before answering, in
+    # the order it ran them, repeats dropped (the AI Searches tab, the user's
+    # request 2026-12-08). [] = it answered without searching; None = not
+    # recorded (Training Search, or the call failed).
+    searches: list[str] | None = None
+
+
+def _unique_queries(queries) -> list[str]:
+    out, seen = [], set()
+    for q in queries:
+        q = " ".join(str(q or "").split())
+        if q and q.lower() not in seen:
+            seen.add(q.lower())
+            out.append(q)
+    return out
+
+
+# Where each platform reports its searches, checked against a real Live Search
+# call on each one (2026-12-08, the same settings as the functions below).
+# A reply shaped some other way records None (not recorded) and never costs
+# the answer itself.
+def _never_fails(fn):
+    def wrapped(resp):
+        try:
+            return fn(resp)
+        except Exception as e:
+            print(f"[platforms] couldn't read the searches ({fn.__name__}): {type(e).__name__}: {e}")
+            return None
+    wrapped.__name__ = fn.__name__
+    return wrapped
+
+
+@_never_fails
+def _openai_searches(resp) -> list[str]:
+    """ChatGPT: a web_search_call output item per search step. A "search"
+    action carries its queries (the older single `query` field too); "open_page"
+    and "find_in_page" steps read a page and carry none."""
+    queries = []
+    for item in resp.output or []:
+        if getattr(item, "type", None) != "web_search_call":
+            continue
+        action = getattr(item, "action", None)
+        if action is None or getattr(action, "type", None) != "search":
+            continue
+        queries += list(getattr(action, "queries", None) or []) or [getattr(action, "query", None)]
+    return _unique_queries(queries)
+
+
+@_never_fails
+def _claude_searches(resp) -> list[str]:
+    """Claude: a server_tool_use content block named web_search per search, its query in `input`."""
+    queries = []
+    for block in resp.content or []:
+        if getattr(block, "type", None) == "server_tool_use" and getattr(block, "name", None) == "web_search":
+            inp = getattr(block, "input", None)
+            queries.append(inp.get("query") if isinstance(inp, dict) else None)
+    return _unique_queries(queries)
+
+
+@_never_fails
+def _gemini_searches(resp) -> list[str]:
+    """Gemini: grounding_metadata.web_search_queries on the answer (absent when it didn't search)."""
+    candidate = resp.candidates[0] if getattr(resp, "candidates", None) else None
+    meta = getattr(candidate, "grounding_metadata", None) if candidate else None
+    return _unique_queries(getattr(meta, "web_search_queries", None) or [])
+
+
+@_never_fails
+def _pplx_searches(data: dict) -> list[str]:
+    """Perplexity (Agent API): each search_results output item lists the queries behind it."""
+    queries = []
+    for item in data.get("output") or []:
+        if item.get("type") == "search_results":
+            queries += item.get("queries") or []
+    return _unique_queries(queries)
 
 
 def _domain_of(url: str) -> str:
@@ -247,7 +322,7 @@ async def query_openai_live(prompt: str, location: dict | None = None) -> Platfo
         citations = _dedupe_citations(pairs)
         if joined == text:  # never place spans on text they weren't measured against
             _attach_spans(citations, text, raw_spans)
-        return PlatformResult("ChatGPT (GPT-4o, live search)", text, citations=citations)
+        return PlatformResult("ChatGPT (GPT-4o, live search)", text, citations=citations, searches=_openai_searches(resp))
     except Exception as e:
         return PlatformResult("ChatGPT (GPT-4o, live search)", "", error=str(e))
 
@@ -290,7 +365,7 @@ async def query_claude_live(prompt: str, location: dict | None = None) -> Platfo
                     raw_spans.append((cite.url, start, offset))
         text = "".join(parts)
         citations = _attach_spans(_dedupe_citations(pairs), text, raw_spans)
-        return PlatformResult("Claude (Sonnet 4.6, live search)", text, citations=citations)
+        return PlatformResult("Claude (Sonnet 4.6, live search)", text, citations=citations, searches=_claude_searches(resp))
     except Exception as e:
         return PlatformResult("Claude (Sonnet 4.6, live search)", "", error=str(e))
 
@@ -310,7 +385,8 @@ async def query_gemini_live(prompt: str, location: dict | None = None) -> Platfo
                 ),
             )
             citations = await _gemini_citations(resp)
-            return PlatformResult("Gemini (Flash Lite, live search)", resp.text or "", citations=citations)
+            return PlatformResult("Gemini (Flash Lite, live search)", resp.text or "", citations=citations,
+                                  searches=_gemini_searches(resp))
         except Exception as e:
             last_err = str(e)
             if "503" in last_err or "UNAVAILABLE" in last_err:
@@ -490,7 +566,7 @@ async def query_perplexity_live(prompt: str, location: dict | None = None) -> Pl
         # can be mangled, so the text is not used for citations. Any
         # [web:n] markers are stripped so they can't break brand matching.
         text = _WEB_MARKER.sub("", "\n".join(t for t in texts if t)).strip()
-        return PlatformResult(_PPLX_MODEL_ID, text, citations=_dedupe_citations(pairs))
+        return PlatformResult(_PPLX_MODEL_ID, text, citations=_dedupe_citations(pairs), searches=_pplx_searches(data))
     return PlatformResult(_PPLX_MODEL_ID, "", error=last_err or "Perplexity request failed")
 
 

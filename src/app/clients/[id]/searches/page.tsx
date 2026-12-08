@@ -1,0 +1,353 @@
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/prisma";
+import { LocationFilter } from "@/components/location-filter";
+import { InfoNote } from "@/components/info-note";
+import { PLATFORM_LABEL } from "@/lib/geo-platform-map";
+import { siteDomain } from "@/lib/citations";
+import { livePlatforms, locationScopes } from "@/lib/backlink-targets";
+import {
+  latestSearchRun,
+  nameMatcher,
+  searchRows,
+  searchSummary,
+  type Matcher,
+  type SearchRow,
+  type SearchSummary,
+} from "@/lib/ai-searches";
+import { requireTeamPage } from "@/lib/viewer";
+import { ClientHeadline } from "@/components/client-headline";
+import { SortableTable, type SortableColumn } from "@/components/sortable-table";
+import { tableBox } from "@/components/table-box";
+import { LocationTabs } from "@/components/location-tabs";
+import { SectionIcon, withIcon } from "@/components/ui-icons";
+import { Search } from "lucide-react";
+import type { Metadata } from "next";
+
+// The browser tab's title (the client layout puts the client name before it).
+export const metadata: Metadata = { title: "AI Searches" };
+
+export const dynamic = "force-dynamic";
+
+// AI Searches (team only, its own tab: the user's request, 2026-12-08): the web searches each
+// AI platform ran before answering, from the most recent Live Search that recorded them. The
+// rules live in src/lib/ai-searches.ts. Client logins never see it: "searches" isn't one of
+// CLIENT_TABS (src/lib/auth.ts), so src/proxy.ts turns them away, and requireTeamPage below does too.
+
+const runDay = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+
+export default async function AiSearchesPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const { id } = await params;
+  await requireTeamPage();
+  const sp = await searchParams;
+
+  const client = await prisma.client.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      name: true,
+      domain: true,
+      otherNames: true,
+      exactNameMatch: true,
+      locations: { orderBy: { position: "asc" }, select: { id: true, label: true } },
+      brands: { where: { isClientBrand: false }, select: { name: true, aliases: { select: { alias: true } } } },
+    },
+  });
+  if (!client) notFound();
+
+  const platforms = await livePlatforms(id);
+  const match = nameMatcher(
+    client,
+    client.brands.map((b) => ({ name: b.name, aliases: b.aliases.map((a) => a.alias) })),
+  );
+
+  // Location dropdown (clients tracked in several places): "All locations" shows a tab per
+  // location; one location shows just that one. Same entries as Backlink Targets.
+  const locationParam = typeof sp.location === "string" ? sp.location : "";
+  const locations = await locationScopes(client);
+  const selected = locations.find((l) => l.key === locationParam) ?? null;
+  const scopes = !locations.length
+    ? [{ key: "all", label: null as string | null, locationId: undefined as string | null | undefined }]
+    : (selected ? [selected] : locations).map((l) => ({ key: l.key, label: l.label, locationId: l.id }));
+
+  const views = await Promise.all(
+    scopes.map(async (s) => {
+      const run = await latestSearchRun(id, s.locationId);
+      const rows = run ? searchRows(run.answers, platforms) : [];
+      const summary = run ? searchSummary(rows, platforms, match, run.date.getUTCFullYear(), s.locationId ? s.label : null) : null;
+      return { ...s, run, rows, summary };
+    }),
+  );
+
+  const site = siteDomain(client.domain);
+  return (
+    <div>
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">{client.name}</h1>
+          {client.domain && <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{client.domain}</p>}
+        </div>
+        {locations.length > 0 && <LocationFilter locations={locations.map((l) => ({ key: l.key, label: l.label }))} />}
+      </header>
+
+      <ClientHeadline clientId={id} location={locationParam} />
+
+      <h2 className={`mb-1 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+        <SectionIcon icon={Search} />
+        AI Searches
+      </h2>
+      <InfoNote
+        className="mb-5"
+        more={
+          <>
+            Only your team sees this tab. From the most recent Live Search that recorded searches. Live Searches record them
+            from December 8, 2026 on, so earlier runs have none. An AI can search differently each time it&apos;s asked, so
+            read these as examples of how it looks things up, not as fixed keywords. Words the AI added are words in its
+            searches that the prompt doesn&apos;t have (leaving out the location&apos;s name, which Live Search asks the AI to
+            search with); a year before the Live Search&apos;s own is marked in amber. Your names
+            {site ? ` (including ${site})` : ""} are marked in blue and names from the Competitors tab are in bold, unless
+            the prompt already has them. The tag
+            above each platform&apos;s searches is where that answer ranked you: a dash means it didn&apos;t name you and n/a
+            means that platform gave no answer. Click a column heading to sort by rank.
+          </>
+        }
+      >
+        The web searches each AI platform ran before answering: the wording it looks for and the brands it looks up.
+      </InfoNote>
+
+      {(() => {
+        const sections = views.map((v) => (
+          <section key={v.key}>
+            {v.label && views.length === 1 && <h3 className="mb-2 text-base font-semibold text-zinc-900 dark:text-zinc-100">{v.label}</h3>}
+            {!v.run || !v.summary ? (
+              <div className="card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
+                No searches recorded yet. Live Searches save them from December 8, 2026 on, so the next one fills this tab. Run
+                one from{" "}
+                <a href={`/clients/${id}/settings`} className="underline">
+                  Settings
+                </a>{" "}
+                or wait for the next scheduled Live Search.
+              </div>
+            ) : (
+              <>
+                <SummaryLine summary={v.summary} clientName={client.name} date={runDay(v.run.date)} />
+                <SummaryCard summary={v.summary} runYear={v.run.date.getUTCFullYear()} />
+                <SearchTable rows={v.rows} platforms={platforms} match={match} clientName={client.name} />
+              </>
+            )}
+          </section>
+        ));
+        return views.length > 1 ? (
+          <LocationTabs tabs={views.map((v) => ({ key: v.key, label: v.label ?? v.key }))}>{sections}</LocationTabs>
+        ) : (
+          sections
+        );
+      })()}
+    </div>
+  );
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+const Num = ({ children }: { children: React.ReactNode }) => (
+  <span className="font-semibold text-zinc-900 dark:text-zinc-100">{children}</span>
+);
+
+function SummaryLine({ summary: s, clientName, date }: { summary: SearchSummary; clientName: string; date: string }) {
+  return (
+    <p className="mb-3 text-sm text-zinc-700 dark:text-zinc-300">
+      <Num>{s.searches.toLocaleString()}</Num> {s.searches === 1 ? "search" : "searches"} behind{" "}
+      <Num>{s.recorded.toLocaleString()}</Num> {s.recorded === 1 ? "answer" : "answers"}
+      {s.withoutSearching > 0 && <> ({plural(s.withoutSearching, "answer")} without searching)</>}.{" "}
+      <Num>{s.namingClient.toLocaleString()}</Num> {s.namingClient === 1 ? "names" : "name"} {clientName} and{" "}
+      <Num>{s.namingCompetitor.toLocaleString()}</Num> {s.namingCompetitor === 1 ? "names" : "name"} a competitor. Live Search
+      of {date}.
+    </p>
+  );
+}
+
+const WORDS_SHOWN = 24;
+const BRANDS_SHOWN = 16;
+
+/** The words the AI added most and the brands it searched for by name. */
+function SummaryCard({ summary: s, runYear }: { summary: SearchSummary; runYear: number }) {
+  // Words used in at least 2 searches; with too few of those, the top ones anyway.
+  const repeated = s.words.filter((w) => w.searches >= 2);
+  const words = (repeated.length >= 6 ? repeated : s.words).slice(0, WORDS_SHOWN);
+  const brands = s.brands.slice(0, BRANDS_SHOWN);
+  const where = (platforms: string[]) => platforms.map((p) => PLATFORM_LABEL[p] ?? p).join(", ");
+  if (!words.length && !brands.length) return null;
+  return (
+    <div className="card mb-6 grid gap-x-8 gap-y-5 px-5 py-4 lg:grid-cols-[3fr_2fr]">
+      <div>
+        <h3 className="mb-1 text-sm font-semibold text-zinc-900 dark:text-zinc-100">Words the AI added</h3>
+        <p className="mb-2.5 text-xs text-zinc-500 dark:text-zinc-400">In its searches but not in the prompt, most used first.</p>
+        {words.length ? (
+          <ul className="flex flex-wrap gap-1.5">
+            {words.map((w) => (
+              <li
+                key={w.word}
+                title={`In ${plural(w.searches, "search", "searches")}: ${where(w.platforms)}${
+                  w.olderYear ? `. An earlier year than this Live Search (${runYear})` : ""
+                }`}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${
+                  w.olderYear
+                    ? "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+                    : "border-zinc-200 bg-zinc-50 text-zinc-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
+                }`}
+              >
+                {w.word}
+                <span className="tabular-nums text-zinc-400 dark:text-zinc-500">{w.searches}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-zinc-400 dark:text-zinc-500">None: the searches kept to the prompts&apos; own words.</p>
+        )}
+      </div>
+      <div className="lg:border-l lg:border-zinc-100 lg:pl-8 lg:dark:border-zinc-900">
+        <h3 className="mb-1 text-sm font-semibold text-zinc-900 dark:text-zinc-100">Brands it searched for</h3>
+        <p className="mb-2.5 text-xs text-zinc-500 dark:text-zinc-400">Searches that name a brand, most searched first.</p>
+        {brands.length ? (
+          <ul className="flex flex-wrap gap-1.5">
+            {brands.map((b) => (
+              <li
+                key={`${b.kind}:${b.name}`}
+                title={`In ${plural(b.searches, "search", "searches")}: ${where(b.platforms)}`}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${
+                  b.kind === "client"
+                    ? "border-blue-200 bg-blue-50 font-semibold text-blue-900 dark:border-blue-900 dark:bg-blue-950/50 dark:text-blue-200"
+                    : "border-zinc-200 bg-zinc-50 font-medium text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                }`}
+              >
+                {b.name}
+                <span className="tabular-nums font-normal text-zinc-400 dark:text-zinc-500">{b.searches}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-zinc-400 dark:text-zinc-500">None of the searches named a brand.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** A search with the brand names in it marked. */
+function Query({ text, prompt, match }: { text: string; prompt: string; match: Matcher }) {
+  return (
+    <>
+      {match(text, prompt).map((p, i) =>
+        p.kind === "client" ? (
+          <mark key={i} className="rounded bg-blue-100 px-0.5 font-semibold text-blue-900 dark:bg-blue-950 dark:text-blue-200">
+            {p.text}
+          </mark>
+        ) : p.kind === "competitor" ? (
+          <span
+            key={i}
+            title={p.name && p.name.toLowerCase() !== p.text.toLowerCase() ? `Competitor: ${p.name}` : "Competitor"}
+            className="font-semibold text-zinc-950 dark:text-zinc-50"
+          >
+            {p.text}
+          </span>
+        ) : (
+          <span key={i}>{p.text}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+function SearchTable({ rows, platforms, match, clientName }: { rows: SearchRow[]; platforms: string[]; match: Matcher; clientName: string }) {
+  return (
+    <div className={tableBox(true)}>
+      <SortableTable
+        sticky
+        columns={[
+          { label: "Prompt", className: "min-w-[14rem] px-4 py-2", sort: "asc" },
+          ...platforms.map(
+            (p): SortableColumn => ({
+              label: PLATFORM_LABEL[p] ?? p,
+              className: "min-w-[13rem] px-3 py-2",
+              sort: "asc",
+              title: `Sort by where ${PLATFORM_LABEL[p] ?? p} ranked ${clientName}`,
+            }),
+          ),
+        ]}
+        rows={rows.map((r) => ({
+          key: r.text,
+          className: "bg-white dark:bg-zinc-950",
+          // Ranks sort best first; not named and no answer last.
+          values: [
+            r.text,
+            ...platforms.map((p) => {
+              const c = r.cells[p];
+              return c === "none" ? null : c.rank;
+            }),
+          ],
+          cells: (
+            <>
+              <td className="px-4 py-3 align-top text-zinc-700 dark:text-zinc-300">{r.text}</td>
+              {platforms.map((p) => {
+                const c = r.cells[p];
+                return (
+                  <td key={p} className="px-3 py-3 align-top">
+                    {c === "none" ? (
+                      <span className="text-zinc-400 dark:text-zinc-600" title="No answer from this platform in this Live Search">
+                        n/a
+                      </span>
+                    ) : (
+                      <>
+                        <RankTag rank={c.rank} clientName={clientName} />
+                        {c.searches === null ? (
+                          <p className="mt-1.5 text-xs text-zinc-400 dark:text-zinc-500">Not recorded</p>
+                        ) : !c.searches.length ? (
+                          <p className="mt-1.5 text-xs text-zinc-400 italic dark:text-zinc-500">Answered without searching</p>
+                        ) : (
+                          <ul className="mt-1.5 space-y-1.5">
+                            {c.searches.map((q, i) => (
+                              <li key={i} className="flex gap-1.5 leading-snug text-zinc-700 dark:text-zinc-300">
+                                <Search aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 flex-none text-zinc-300 dark:text-zinc-600" />
+                                <span>
+                                  <Query text={q} prompt={r.text} match={match} />
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </>
+                    )}
+                  </td>
+                );
+              })}
+            </>
+          ),
+        }))}
+      />
+    </div>
+  );
+}
+
+/** Where the answer ranked the client, above its searches. */
+function RankTag({ rank, clientName }: { rank: number | null; clientName: string }) {
+  return rank == null ? (
+    <span className="text-xs text-zinc-400 dark:text-zinc-500" title={`This answer doesn't name ${clientName}`}>
+      —
+    </span>
+  ) : (
+    <span
+      title={`This answer ranks ${clientName} #${rank}`}
+      className={`inline-block rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
+        rank === 1
+          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+          : "bg-zinc-100 text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+      }`}
+    >
+      #{rank}
+    </span>
+  );
+}

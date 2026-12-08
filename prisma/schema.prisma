@@ -548,6 +548,11 @@ model RawResponse {
   // no location, every answer before locations existed.
   locationId   String?
   location     ClientLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  // Live Search only: the web searches the platform ran before answering, a
+  // JSON list of strings in the order it ran them (the AI Searches tab, the
+  // user's request 2026-12-08). [] = it answered without searching; null =
+  // not recorded (Training Search, failed calls, every answer before then).
+  searchQueries Json?
 
   parsedResult ParsedResult?
   citations    Citation[]
