@@ -1,16 +1,18 @@
+import { ChartPie, Eye, Hash, Link, Medal, type LucideIcon } from "lucide-react";
 import { clientHeadline, type HeadlineGroup, type HeadlineMetric, type HeadlineMetricKey } from "@/lib/client-headline";
+import { TileIcon, withIcon } from "@/components/ui-icons";
 
 // "Where you stand": the headline strip at the top of every client tab (src/lib/client-headline.ts
 // has the figures and their rules). One location (or a client without locations): a sentence
 // and five tiles. All locations: a row per location, never blended. Client-facing copy, house
 // style: no em dashes, no Oxford commas.
 
-const METRICS: { key: HeadlineMetricKey; label: string }[] = [
-  { key: "visibility", label: "Visibility" },
-  { key: "top3", label: "Top 3" },
-  { key: "position", label: "Average position" },
-  { key: "sov", label: "Share of voice" },
-  { key: "citing", label: "Citing your site" },
+const METRICS: { key: HeadlineMetricKey; label: string; icon: LucideIcon }[] = [
+  { key: "visibility", label: "Visibility", icon: Eye },
+  { key: "top3", label: "Top 3", icon: Medal },
+  { key: "position", label: "Average position", icon: Hash },
+  { key: "sov", label: "Share of voice", icon: ChartPie },
+  { key: "citing", label: "Citing your site", icon: Link },
 ];
 
 const day = (d: Date, withYear = false) =>
@@ -143,7 +145,10 @@ export async function ClientHeadline({ clientId, location }: { clientId: string;
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
             {METRICS.map((m) => (
               <div key={m.key} className="min-w-0 px-4 py-3">
-                <div className="mb-1 text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{m.label}</div>
+                <div className={`mb-1 text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400 ${withIcon}`}>
+                  <TileIcon icon={m.icon} />
+                  {m.label}
+                </div>
                 <MetricCell g={groups[0]} metricKey={m.key} size="tile" />
               </div>
             ))}
@@ -157,7 +162,10 @@ export async function ClientHeadline({ clientId, location }: { clientId: string;
                 <th className="sticky left-0 z-[1] bg-white px-4 pb-1 pt-3 font-medium dark:bg-zinc-950">Location</th>
                 {METRICS.map((m) => (
                   <th key={m.key} className="whitespace-nowrap px-3 pb-1 pt-3 font-medium">
-                    {m.label}
+                    <span className={withIcon}>
+                      <TileIcon icon={m.icon} />
+                      {m.label}
+                    </span>
                   </th>
                 ))}
               </tr>

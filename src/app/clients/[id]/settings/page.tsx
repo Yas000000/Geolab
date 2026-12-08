@@ -15,6 +15,8 @@ import { CrawlCheckPanel } from "@/components/crawl-check-panel";
 import { CRAWL_CHECK_INTERVAL_DAYS, CRAWL_VENDOR_LABEL, CRAWL_VENDOR_METHOD, latestCrawlCheck, siteUrl } from "@/lib/crawl-check";
 import { requireTab } from "@/lib/viewer";
 import { CLIENT_TABS, cleanTabs } from "@/lib/auth";
+import { SectionIcon, withIcon } from "@/components/ui-icons";
+import { Archive, Bot, CalendarClock, Clock, KeyRound, ListChecks, MapPin, Play, Tag } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -95,7 +97,8 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
       </header>
 
       <section className="mb-8">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
+        <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+          <SectionIcon icon={Play} />
           Run Now
         </h2>
         <div className="rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">
@@ -104,7 +107,8 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
       </section>
 
       <section className="mb-8">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
+        <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+          <SectionIcon icon={MapPin} />
           Locations
         </h2>
         <div className="rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">
@@ -123,7 +127,8 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
       </section>
 
       <section className="mb-8">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
+        <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+          <SectionIcon icon={Tag} />
           Other Names
         </h2>
         <div className="rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">
@@ -132,7 +137,8 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
       </section>
 
       <section className="mb-8">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
+        <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+          <SectionIcon icon={ListChecks} />
           Tracked Prompts
         </h2>
         <div className="rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">
@@ -146,7 +152,8 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
       </section>
 
       <section className="mb-8">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
+        <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+          <SectionIcon icon={CalendarClock} />
           Scheduling &amp; Integrations
         </h2>
         <div className="rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">
@@ -167,7 +174,8 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
       </section>
 
       <section className="mb-8">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
+        <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+          <SectionIcon icon={Bot} />
           AI Crawler Access
         </h2>
         <div className="rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">
@@ -192,7 +200,8 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
       </section>
 
       <section className="mb-8">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
+        <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+          <SectionIcon icon={Clock} />
           Run History
         </h2>
         {client.runs.length === 0 ? (
@@ -237,7 +246,8 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
       </section>
 
       <section className="mb-8">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
+        <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+          <SectionIcon icon={KeyRound} />
           Client Login
         </h2>
         <div className="flex flex-col gap-3 rounded-lg border border-zinc-200 bg-white px-4 py-4 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800 dark:bg-zinc-950">
@@ -267,7 +277,8 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
       </section>
 
       <section>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
+        <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+          <SectionIcon icon={Archive} />
           Archive or Delete
         </h2>
         <div className="rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">

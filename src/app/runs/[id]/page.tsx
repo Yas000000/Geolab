@@ -5,6 +5,8 @@ import { StatusPill } from "@/components/status-pill";
 import { PLATFORM_LABEL, CATEGORY_LABEL } from "@/lib/geo-platform-map";
 import { requireTeamPage } from "@/lib/viewer";
 import { PAGE_WIDTH } from "@/lib/page-width";
+import { SectionIcon, TileIcon, withIcon } from "@/components/ui-icons";
+import { Eye, Gauge, Layers, ListOrdered, Medal, Smile, Users, type LucideIcon } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -100,10 +102,14 @@ function computeStats(rawResponses: RawResponseData[]) {
   };
 }
 
+// Each number box's icon, by its label (the user's request, 2026-12-07).
+const STAT_ICON: Record<string, LucideIcon> = { "Visibility Score": Eye, "Detection Rate": Gauge, "Top-3 Rate": Medal, "Sentiment Score": Smile };
+
 function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <div className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
-      <div className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+      <div className={`text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400 ${withIcon}`}>
+        {STAT_ICON[label] && <TileIcon icon={STAT_ICON[label]} />}
         {label}
       </div>
       <div className="mt-1 text-2xl font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
@@ -239,9 +245,10 @@ export default async function RunPage({
             </div>
 
             <section className="mb-8">
-              <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
-                Performance by Platform
-              </h2>
+              <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+          <SectionIcon icon={Layers} />
+          Performance by Platform
+        </h2>
               <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
                 <table className="w-full text-sm">
                   <thead className="bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
@@ -285,9 +292,10 @@ export default async function RunPage({
 
             {stats.brandTable.length > 0 && (
               <section className="mb-8">
-                <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
-                  Brand Visibility Comparison
-                </h2>
+                <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+          <SectionIcon icon={Users} />
+          Brand Visibility Comparison
+        </h2>
                 <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
                   <table className="w-full text-sm">
                     <thead className="bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
@@ -328,9 +336,10 @@ export default async function RunPage({
             )}
 
             <section>
-              <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
-                Prompt-by-Prompt Results
-              </h2>
+              <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+          <SectionIcon icon={ListOrdered} />
+          Prompt-by-Prompt Results
+        </h2>
               <div className="space-y-6">
                 {runLocations.flatMap(([locationId, location]) => Array.from(promptGroups.entries())
                   // A location's grid lists the prompts asked there (a prompt can be tracked in only some).

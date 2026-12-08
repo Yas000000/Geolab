@@ -85,13 +85,14 @@ export function CompetitorManager({
             : "No competitors tracked yet — they're detected automatically from run results, or add one manually below."}
         </div>
       ) : (
-        <div className="mb-4 overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+        <div className="mb-4 overflow-x-auto rounded-lg border border-zinc-200 xl:overflow-visible dark:border-zinc-800">
           <table className="w-full text-sm">
             <thead className="bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
               <tr>
-                <th className="px-4 py-2 font-medium">Name</th>
-                <th className="px-4 py-2 font-medium">Domain</th>
-                {!readOnly && <th className="px-4 py-2 font-medium" />}
+                {/* The header stays in view down a long list (the user's request, 2026-12-07). */}
+                <th className="sticky top-0 z-[2] bg-zinc-100 px-4 py-2 font-medium dark:bg-zinc-900">Name</th>
+                <th className="sticky top-0 z-[2] bg-zinc-100 px-4 py-2 font-medium dark:bg-zinc-900">Domain</th>
+                {!readOnly && <th className="sticky top-0 z-[2] bg-zinc-100 px-4 py-2 font-medium dark:bg-zinc-900" />}
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">

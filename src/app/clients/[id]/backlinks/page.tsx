@@ -7,6 +7,11 @@ import { shortUrl, siteDomain } from "@/lib/citations";
 import { backlinkRows, latestCrawl, livePlatforms, locationScopes, pageKey, type BacklinkRow } from "@/lib/backlink-targets";
 import { requireTeamPage } from "@/lib/viewer";
 import { ClientHeadline } from "@/components/client-headline";
+import { SortableTable, type SortableColumn } from "@/components/sortable-table";
+import { tableBox } from "@/components/table-box";
+import { LocationTabs } from "@/components/location-tabs";
+import { SectionIcon, withIcon } from "@/components/ui-icons";
+import { Target } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -67,21 +72,31 @@ export default async function BacklinkTargetsPage({
 
       <ClientHeadline clientId={id} location={typeof sp.location === "string" ? sp.location : ""} />
 
-      <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">Backlink Targets</h2>
-      <InfoNote className="mb-5">
-        Only your team sees this tab. Each prompt&apos;s rank on every AI platform and the pages on {site} its answers
-        cite, from the most recent Live Search crawl. A prompt is a backlink target when its answers cite one of your
-        pages but it isn&apos;t #1 on every platform, so those pages are the ones to build links to. Each page lists the
-        platforms that cited it. Targets come first, most room for growth first: those not #1 on the most platforms,
-        then the most places below #1 added up across platforms (an answer that doesn&apos;t name you counts as one place
-        below the last brand it names). #1 includes answers that cite your site without naming you. A dash means the
-        answer didn&apos;t name you and n/a means that platform gave no answer.
+      <h2 className={`mb-1 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+        <SectionIcon icon={Target} />
+        Backlink Targets
+      </h2>
+      <InfoNote
+        className="mb-5"
+        more={
+          <>
+            Only your team sees this tab. Each prompt&apos;s rank on every AI platform and the pages on {site} its answers
+            cite, from the most recent Live Search crawl. A prompt is a backlink target when its answers cite one of your
+            pages but it isn&apos;t #1 on every platform. Each page lists the platforms that cited it. Targets come first,
+            most room for growth first: those not #1 on the most platforms, then the most places below #1 added up across
+            platforms (an answer that doesn&apos;t name you counts as one place below the last brand it names). #1 includes
+            answers that cite your site without naming you. A dash means the answer didn&apos;t name you and n/a means that
+            platform gave no answer. Click a column heading to sort; the page opens in the targets order.
+          </>
+        }
+      >
+        Prompts whose answers cite your pages but don&apos;t rank you #1 everywhere: the pages to build links to.
       </InfoNote>
 
-      <div className="space-y-10">
-        {views.map((v) => (
+      {(() => {
+        const sections = views.map((v) => (
           <section key={v.key}>
-            {v.label && <h3 className="mb-2 text-base font-semibold text-zinc-900 dark:text-zinc-100">{v.label}</h3>}
+            {v.label && views.length === 1 && <h3 className="mb-2 text-base font-semibold text-zinc-900 dark:text-zinc-100">{v.label}</h3>}
             {!v.crawl ? (
               <div className="rounded-lg border border-zinc-200 bg-white px-4 py-10 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
                 No Live Search crawl with citations yet. Citations only come from Live Search; run one from{" "}
@@ -94,8 +109,14 @@ export default async function BacklinkTargetsPage({
               <BacklinkTable rows={v.rows} platforms={platforms} crawlDate={crawlDay(v.crawl.date)} site={site} />
             )}
           </section>
-        ))}
-      </div>
+        ));
+        // All locations: one tab per location instead of stacked tables (the user's request, 2026-12-07).
+        return views.length > 1 ? (
+          <LocationTabs tabs={views.map((v) => ({ key: v.key, label: v.label ?? v.key }))}>{sections}</LocationTabs>
+        ) : (
+          sections
+        );
+      })()}
     </div>
   );
 }
@@ -104,7 +125,6 @@ export default async function BacklinkTargetsPage({
 function BacklinkTable({ rows, platforms, crawlDate, site }: { rows: BacklinkRow[]; platforms: string[]; crawlDate: string; site: string }) {
   const targets = rows.filter((r) => r.target);
   const targetPages = new Set(targets.flatMap((r) => r.pages.map((p) => pageKey(p.url))));
-  const thead = "bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400";
   return (
     <>
       <p className="mb-2 text-sm text-zinc-700 dark:text-zinc-300">
@@ -118,23 +138,32 @@ function BacklinkTable({ rows, platforms, crawlDate, site }: { rows: BacklinkRow
         )}
         . Live Search crawl of {crawlDate}.
       </p>
-      <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-        <table className="w-full text-sm">
-          <thead className={thead}>
-            <tr>
-              <th className="min-w-[14rem] px-4 py-2 font-medium">Prompt</th>
-              {platforms.map((p) => (
-                <th key={p} className="px-2 py-2 text-center font-medium whitespace-nowrap">
-                  {PLATFORM_LABEL[p] ?? p}
-                </th>
-              ))}
-              <th className="min-w-[16rem] px-4 py-2 font-medium">Your Cited Pages</th>
-              <th className="px-4 py-2 font-medium whitespace-nowrap">Backlink Target</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
-            {rows.map((r) => (
-              <tr key={r.text} className={r.target ? "bg-amber-50/60 dark:bg-amber-950/20" : "bg-white dark:bg-zinc-950"}>
+      <div className={tableBox(true)}>
+        <SortableTable
+          sticky
+          columns={[
+            { label: "Prompt", className: "min-w-[14rem] px-4 py-2", sort: "asc" },
+            ...platforms.map(
+              (p): SortableColumn => ({ label: PLATFORM_LABEL[p] ?? p, className: "px-2 py-2 whitespace-nowrap", align: "center", sort: "asc" }),
+            ),
+            { label: "Your Cited Pages", className: "min-w-[16rem] px-4 py-2", sort: "desc" },
+            { label: "Backlink Target", className: "px-4 py-2 whitespace-nowrap", sort: "asc" },
+          ]}
+          rows={rows.map((r) => ({
+            key: r.text,
+            className: r.target ? "bg-amber-50/60 dark:bg-amber-950/20" : "bg-white dark:bg-zinc-950",
+            // Ranks sort best first, no answer and not named last; targets sort first.
+            values: [
+              r.text,
+              ...platforms.map((p) => {
+                const rank = r.ranks[p];
+                return rank === "none" || rank == null ? null : rank;
+              }),
+              r.pages.length,
+              r.target ? 0 : r.pages.length ? 1 : 2,
+            ],
+            cells: (
+              <>
                 <td className="px-4 py-2 align-top text-zinc-700 dark:text-zinc-300">{r.text}</td>
                 {platforms.map((p) => {
                   const rank = r.ranks[p];
@@ -187,10 +216,10 @@ function BacklinkTable({ rows, platforms, crawlDate, site }: { rows: BacklinkRow
                     <span className="text-xs text-zinc-400 dark:text-zinc-500">{r.pages.length ? "#1 everywhere" : "No page cited"}</span>
                   )}
                 </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+              </>
+            ),
+          }))}
+        />
       </div>
     </>
   );

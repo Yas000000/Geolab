@@ -1,6 +1,11 @@
 import { requireTeamPage } from "@/lib/viewer";
 import { PAGE_WIDTH } from "@/lib/page-width";
 import { InfoNote } from "@/components/info-note";
+import { ReadMore } from "@/components/read-more";
+import { SortableTable } from "@/components/sortable-table";
+import { tableBox } from "@/components/table-box";
+import { SectionIcon, TileIcon, withIcon } from "@/components/ui-icons";
+import { BookOpen, Eye, LayoutGrid, Link, Medal, Table2, TrendingUp, type LucideIcon } from "lucide-react";
 import { formatDisplayDate } from "@/lib/date-range";
 import { byVisibility, performanceData, TREND_MONTHS, type CampaignSnapshot, type SinceStart } from "@/lib/performance";
 import { PerformanceExport } from "@/components/performance-export";
@@ -14,7 +19,6 @@ export const dynamic = "force-dynamic";
 
 const sectionTitle = "mb-1 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500";
 const card = "min-w-0 rounded-lg border border-zinc-200 bg-white px-5 py-4 dark:border-zinc-800 dark:bg-zinc-950";
-const thead = "bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400";
 const prose = "text-sm leading-relaxed text-zinc-700 dark:text-zinc-300";
 
 const pct = (v: number | null | undefined, digits = 1) => (v == null ? "—" : `${v.toFixed(digits)}%`);
@@ -56,6 +60,7 @@ function sinceStartWords(s: SinceStart, total: number): { clause: string; senten
 }
 
 function Tile({
+  icon,
   label,
   value,
   since,
@@ -63,6 +68,7 @@ function Tile({
   trend,
   unit,
 }: {
+  icon: LucideIcon;
   label: string;
   value: React.ReactNode;
   since?: { s: SinceStart; total: number }; // the change since the start, under the figure
@@ -72,7 +78,10 @@ function Tile({
 }) {
   return (
     <div className={`${card} perf-keep flex flex-col`}>
-      <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{label}</div>
+      <div className={`text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400 ${withIcon}`}>
+        <TileIcon icon={icon} />
+        {label}
+      </div>
       <div className="mt-1 text-3xl font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">{value}</div>
       {since && since.s.n > 0 && (
         <div className="mt-0.5 text-sm font-semibold">
@@ -155,29 +164,30 @@ export default async function PerformancePage() {
         </header>
 
         <section className="mb-10">
-          <h2 className={sectionTitle}>What This Page Shows</h2>
-          <div className={`${card} mt-3 space-y-3`}>
-            <p className={prose}>
+          <h2 className={`${sectionTitle} ${withIcon}`}>
+            <SectionIcon icon={BookOpen} />
+            What This Page Shows
+          </h2>
+          <div className={`${card} mt-3`}>
+            <div className={prose}>
               When someone asks an AI tool like ChatGPT which company to choose, it answers with a short list of
-              companies. Our job is to get our clients onto that list, and as close to the top as possible. This page
-              shows how well that is going for every client we track.
-            </p>
-            <p className={prose}>
-              For each client we keep a set of <strong>prompts</strong>: questions a potential customer might ask, such
+              companies, and this page shows how often each of our clients makes that list.
+              <ReadMore>
+                <div className="space-y-3">
+                  <p>
+                    Our job is to get our clients onto that list, and as close to the top as possible. This page shows how
+                    well that is going for every client we track.
+                  </p>
+                  <p>For each client we keep a set of <strong>prompts</strong>: questions a potential customer might ask, such
               as &ldquo;best plant relocation companies in the US&rdquo;. Once a month we put every prompt to four AI
               tools: ChatGPT, Claude, Gemini and Perplexity. Each reply is one <strong>answer</strong>, so 25 prompts
               give 100 answers. We call this monthly check a <strong>Live Search</strong>, because the AI tools search
-              the web before they answer, just as they do for real people.
-            </p>
-            <p className={prose}>
-              The four boxes below are averages across all clients, where every client counts the same. The charts
+              the web before they answer, just as they do for real people.</p>
+                  <p>The four boxes below are averages across all clients, where every client counts the same. The charts
               compare each client&apos;s starting point with today, and the table at the bottom shows every client on its
               own. Most numbers read as &ldquo;out of every 100 answers&rdquo;: 50% means the client came up in half of
-              the answers.
-            </p>
-          </div>
-
-          <dl className={`${card} mt-4 grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3`}>
+              the answers.</p>
+                  <dl className="grid gap-x-8 gap-y-4 border-t border-zinc-100 pt-4 sm:grid-cols-2 lg:grid-cols-3 dark:border-zinc-900">
             <Term term="Prompt">
               A question we ask the AI tools on a client&apos;s behalf, written the way a real buyer would ask it.
             </Term>
@@ -198,19 +208,34 @@ export default async function PerformancePage() {
               own website, the answer cited the client&apos;s site.
             </Term>
           </dl>
+                </div>
+              </ReadMore>
+            </div>
+          </div>
         </section>
 
         <section className="mb-10 print:break-before-page">
-          <h2 className={sectionTitle}>All Clients at a Glance</h2>
-          <InfoNote className="mt-2">
-            Each box gives one average across all clients that have had a Live Search, with a sentence saying what it
-            means. The small line under each number shows how that average moved over the last {TREND_MONTHS} months:
-            point at a month to see its figure and how many clients it includes. Earlier months can include fewer
-            clients, because some clients joined more recently. The colored figure under a number is the change since
-            we started with each client, in percentage points: green is up, red is down.
+          <h2 className={`${sectionTitle} ${withIcon}`}>
+            <SectionIcon icon={LayoutGrid} />
+            All Clients at a Glance
+          </h2>
+          <InfoNote
+            className="mt-2"
+            more={
+              <>
+                Each box gives one average across all clients that have had a Live Search, with a sentence saying what it
+                means. The small line under each number shows how that average moved over the last {TREND_MONTHS} months:
+                point at a month to see its figure and how many clients it includes. Earlier months can include fewer
+                clients, because some clients joined more recently. The colored figure under a number is the change since
+                we started with each client, in percentage points: green is up, red is down.
+              </>
+            }
+          >
+            Each box is an average across all clients, with its change since we started with each one.
           </InfoNote>
           <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4">
             <Tile
+              icon={Eye}
               label="Average visibility"
               value={pct(a.visibilityNow)}
               since={{ s: ss.visibility, total: a.withLive }}
@@ -223,6 +248,7 @@ export default async function PerformancePage() {
               unit="%"
             />
             <Tile
+              icon={TrendingUp}
               label="Average change since start"
               value={<Points value={a.changePts} />}
               sub={
@@ -234,6 +260,7 @@ export default async function PerformancePage() {
               unit="pts"
             />
             <Tile
+              icon={Medal}
               label="Average top 3"
               value={pct(a.top3Pct)}
               since={{ s: ss.top3, total: a.withLive }}
@@ -246,6 +273,7 @@ export default async function PerformancePage() {
               unit="%"
             />
             <Tile
+              icon={Link}
               label="Average citing your site"
               value={pct(a.citingPct)}
               since={{ s: ss.citing, total: a.withCitations }}
@@ -285,29 +313,44 @@ export default async function PerformancePage() {
         </section>
 
         <section className="print:break-before-page">
-          <h2 className={sectionTitle}>Each Client</h2>
+          <h2 className={`${sectionTitle} ${withIcon}`}>
+            <SectionIcon icon={Table2} />
+            Each Client
+          </h2>
           <InfoNote className="mt-2">
             One row per client, with the best performer first. What each column means is explained below the table.
           </InfoNote>
-          <div className="mt-3 overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-            <table className="w-full text-sm">
-              <thead className={thead}>
-                <tr>
-                  <th className="px-4 py-2 font-medium">Client</th>
-                  <th className="px-4 py-2 font-medium">Latest Live Search</th>
-                  <th className="px-4 py-2 text-right font-medium">Visibility</th>
-                  <th className="px-4 py-2 font-medium">Start</th>
-                  <th className="px-4 py-2 text-right font-medium">Change</th>
-                  <th className="px-4 py-2 text-right font-medium">Top 3</th>
-                  <th className="px-4 py-2 text-right font-medium">At #1</th>
-                  <th className="px-4 py-2 text-right font-medium">Avg Rank</th>
-                  <th className="px-4 py-2 text-right font-medium">Citing Your Site</th>
-                  <th className="px-4 py-2 text-right font-medium">Own Pages Cited</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
-                {sorted.map((c) => (
-                  <tr key={c.id} className="bg-white align-top dark:bg-zinc-950">
+          <div className={`mt-3 ${tableBox(false)}`}>
+            <SortableTable
+              columns={[
+                { label: "Client", sort: "asc" },
+                { label: "Latest Live Search", sort: "desc" },
+                { label: "Visibility", sort: "desc", align: "right" },
+                { label: "Start", sort: "desc" },
+                { label: "Change", sort: "desc", align: "right" },
+                { label: "Top 3", sort: "desc", align: "right" },
+                { label: "At #1", sort: "desc", align: "right" },
+                { label: "Avg Rank", sort: "asc", align: "right" },
+                { label: "Citing Your Site", sort: "desc", align: "right" },
+                { label: "Own Pages Cited", sort: "desc", align: "right" },
+              ]}
+              rows={sorted.map((c) => ({
+                key: c.id,
+                className: "bg-white align-top dark:bg-zinc-950",
+                values: [
+                  c.name,
+                  c.latest ? c.latest.date.getTime() : null,
+                  c.latest?.visibilityPct ?? null,
+                  c.start?.visibilityPct ?? null,
+                  c.changePts,
+                  c.latest?.top3Pct ?? null,
+                  c.latest?.rank1Count ?? null,
+                  c.latest?.avgRankWhenFound ?? null,
+                  c.citations?.pct ?? null,
+                  c.citations?.ownPages ?? null,
+                ],
+                cells: (
+                  <>
                     <td className="px-4 py-3">
                       <div className="font-medium text-zinc-900 dark:text-zinc-100">{c.name}</div>
                       <div className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -376,10 +419,10 @@ export default async function PerformancePage() {
                       )}
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">{c.citations ? c.citations.ownPages : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                  </>
+                ),
+              }))}
+            />
           </div>
 
           <h3 className="mt-6 text-sm font-semibold text-zinc-800 dark:text-zinc-200">What the columns mean</h3>

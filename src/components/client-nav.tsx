@@ -3,17 +3,20 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { FileText, MousePointerClick, Quote, Send, Settings, Target, Trophy, Users, type LucideIcon } from "lucide-react";
 
-const NAV_ITEMS = [
-  { segment: "traffic", label: "GEO Traffic" },
-  { segment: "rankings", label: "GEO Rankings" },
-  { segment: "citations", label: "Citations" },
+// Each tab's icon (the user's request, 2026-12-07: icons in the side menu), from the same set as
+// the section headings (src/components/ui-icons.tsx).
+const NAV_ITEMS: { segment: string; label: string; icon: LucideIcon }[] = [
+  { segment: "traffic", label: "GEO Traffic", icon: MousePointerClick },
+  { segment: "rankings", label: "GEO Rankings", icon: Trophy },
+  { segment: "citations", label: "Citations", icon: Quote },
   // Team only: not one of CLIENT_TABS (src/lib/auth.ts), so a client login's list never includes it.
-  { segment: "backlinks", label: "Backlink Targets" },
-  { segment: "outreach", label: "Outreach Plan" },
-  { segment: "competitors", label: "Competitors" },
-  { segment: "reports", label: "Reports" },
-  { segment: "settings", label: "Settings" },
+  { segment: "backlinks", label: "Backlink Targets", icon: Target },
+  { segment: "outreach", label: "Outreach Plan", icon: Send },
+  { segment: "competitors", label: "Competitors", icon: Users },
+  { segment: "reports", label: "Reports", icon: FileText },
+  { segment: "settings", label: "Settings", icon: Settings },
 ];
 
 // Date-range state lives in the URL (see date-range-picker.tsx), scoped per
@@ -62,12 +65,13 @@ export function ClientNav({ clientId, tabs }: { clientId: string; tabs: readonly
             key={item.segment}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`block shrink-0 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium ${
+            className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium ${
               active
                 ? "bg-brand text-white" // Interdependence red, like the top bar (kept from the 2026-11-23 branding)
                 : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900"
             }`}
           >
+            <item.icon aria-hidden="true" className={`h-4 w-4 flex-none ${active ? "" : "opacity-70"}`} strokeWidth={2} />
             {item.label}
           </Link>
         );

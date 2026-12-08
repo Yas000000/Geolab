@@ -6,6 +6,8 @@ import { compareChoices, defaultCompare } from "@/lib/monthly-report";
 import { lastFullMonth, periodLabel, periodPresets } from "@/lib/report-period";
 import { requireTab } from "@/lib/viewer";
 import { ClientHeadline } from "@/components/client-headline";
+import { SectionIcon, withIcon } from "@/components/ui-icons";
+import { Archive, FilePlus } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -76,15 +78,17 @@ export default async function ClientReportsPage({
 
       {form && (
         <section className="mb-8">
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
-            Generate a Report
-          </h2>
+          <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+          <SectionIcon icon={FilePlus} />
+          Generate a Report
+        </h2>
           <div className="rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">{form}</div>
         </section>
       )}
 
       <section>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
+        <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+          <SectionIcon icon={Archive} />
           Saved Reports
         </h2>
         {client.monthlyReports.length === 0 ? (

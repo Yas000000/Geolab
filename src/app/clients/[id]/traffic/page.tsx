@@ -13,6 +13,8 @@ import {
 import { estimateDirectAi, estimateDirectAiSessions } from "@/lib/ai-traffic";
 import { requireTab } from "@/lib/viewer";
 import { ClientHeadline } from "@/components/client-headline";
+import { SectionIcon, TileIcon, withIcon } from "@/components/ui-icons";
+import { Activity, BadgeCheck, Bot, CircleQuestionMark, ExternalLink, MousePointer2, MousePointerClick, Sparkles, Target, type LucideIcon } from "lucide-react";
 import { InfoNote } from "@/components/info-note";
 
 export const dynamic = "force-dynamic";
@@ -314,7 +316,10 @@ function TrafficSections({ view, prev: p, showConversions }: { view: TrafficView
   return (
     <>
       <section>
-        <h2 className={`mb-1 ${sectionTitle}`}>AI Platform Traffic</h2>
+        <h2 className={`mb-1 ${sectionTitle} ${withIcon}`}>
+          <SectionIcon icon={MousePointerClick} />
+          AI Platform Traffic
+        </h2>
         <InfoNote className="mb-4">
           Doesn&apos;t include Google&apos;s AI Overviews or AI Mode: Google counts those visits as ordinary organic search,
           and there&apos;s no reliable way to separate them.
@@ -379,13 +384,23 @@ function AiConversionsSection({ c, prev }: { c: ConversionTotals; prev: Conversi
   const range = (r: { low: number; high: number }) => `${r.low.toLocaleString()} to ${r.high.toLocaleString()}`;
   return (
     <section className="mt-8">
-      <h2 className={`mb-1 ${sectionTitle}`}>AI Conversions</h2>
-      <InfoNote className="mb-4">
-        Conversions are the key events set up in this client&apos;s Google Analytics, such as form submits and calls. The
-        conversion figures add an estimate for Direct to the three measured AI sources above: the same share of Direct as the
-        Direct box (34%, within a range of 21% to 47%), applied to Direct&apos;s own conversions. That assumes AI visitors who
-        arrive as Direct convert at Direct&apos;s usual rate, so figures marked ~ are estimates. Engagement uses the measured AI
-        visits only. Google Analytics only counts an event as a key event from the day it was marked as one.
+      <h2 className={`mb-1 ${sectionTitle} ${withIcon}`}>
+        <SectionIcon icon={BadgeCheck} />
+        AI Conversions
+      </h2>
+      <InfoNote
+        className="mb-4"
+        more={
+          <>
+            The conversion figures add an estimate for Direct to the three measured AI sources above: the same share of
+            Direct as the Direct box (34%, within a range of 21% to 47%), applied to Direct&apos;s own conversions. That
+            assumes AI visitors who arrive as Direct convert at Direct&apos;s usual rate, so figures marked ~ are estimates.
+            Engagement uses the measured AI visits only. Google Analytics only counts an event as a key event from the day it
+            was marked as one.
+          </>
+        }
+      >
+        Conversions are the key events set up in this client&apos;s Google Analytics, such as form submits and calls.
       </InfoNote>
       {c.days === 0 ? (
         <div className={emptyBox}>Conversion data for this range hasn&apos;t been pulled yet.</div>
@@ -471,6 +486,17 @@ function ChangePts({ cur, prev }: { cur: number | null; prev: number | null }) {
   );
 }
 
+/** Each traffic box's icon, by its label (the user's request, 2026-12-07: icons in the number boxes). */
+const BOX_ICON: Record<string, LucideIcon> = {
+  "AI Assistant": Bot,
+  "Referral (AI)": ExternalLink,
+  "Unassigned (AI)": CircleQuestionMark,
+  "Direct": MousePointer2,
+  "From AI visits": Target,
+  "AI-introduced": Sparkles,
+  "AI visit engagement": Activity,
+};
+
 /** One AI Conversions box: what it counts, its figure, its change and any detail lines. */
 function ConversionCard({
   label,
@@ -490,6 +516,7 @@ function ConversionCard({
   return (
     <div className="min-w-0 rounded-lg border border-zinc-200 bg-white px-5 py-4 dark:border-zinc-800 dark:bg-zinc-950">
       <div className="flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-300">
+        {BOX_ICON[label] && <TileIcon icon={BOX_ICON[label]} />}
         {label}
         {estimated && (
           <span className="rounded-full bg-zinc-200 px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
@@ -532,6 +559,7 @@ function AiCard({
       }
     >
       <div className="flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-300">
+        {BOX_ICON[label] && <TileIcon icon={BOX_ICON[label]} />}
         {label}
         {estimated && (
           <span className="rounded-full bg-zinc-200 px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">

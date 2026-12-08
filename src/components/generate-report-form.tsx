@@ -154,11 +154,20 @@ export function GenerateReportForm({
       {overlapNote && (
         <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">{overlapNote}</p>
       )}
-      <InfoNote>
-        Uses this portal&apos;s runs, citations and AI crawler data. Takes about 20 seconds
-        {locations.length > 0 && !location ? " per location: All locations gives each location its own chapter, after a page comparing them side by side" : ""}.
-        {isBenchmark &&
-          " An imported benchmark has overall visibility and rank, prompt ranks and its own competitor list, so the per-platform and citation sections show the report period alone."}
+      <InfoNote
+        more={
+          isBenchmark || (locations.length > 0 && !location) ? (
+            <>
+              {locations.length > 0 && !location
+                ? "All locations gives each location its own chapter, after a page comparing them side by side, and takes about 20 seconds per location."
+                : ""}
+              {isBenchmark &&
+                " An imported benchmark has overall visibility and rank, prompt ranks and its own competitor list, so the per-platform and citation sections show the report period alone."}
+            </>
+          ) : undefined
+        }
+      >
+        Uses this portal&apos;s runs, citations and AI crawler data and takes about 20 seconds.
         {exists ? " A report for these days is already saved: regenerating replaces it, including its written takeaways, and keeps its link." : ""}
       </InfoNote>
       {error && (

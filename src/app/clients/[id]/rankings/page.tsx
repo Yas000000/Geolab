@@ -19,6 +19,12 @@ import { geoAllTimeRange, parseISODate, resolveComparisonRange, type CompareMode
 import { requireTab } from "@/lib/viewer";
 import { InfoNote } from "@/components/info-note";
 import { ClientHeadline } from "@/components/client-headline";
+import { SortableTable, type SortableColumn } from "@/components/sortable-table";
+import { tableBox } from "@/components/table-box";
+import { LocationTabs } from "@/components/location-tabs";
+import { ChangeChip, rankText } from "@/components/change-chip";
+import { SectionIcon, TileIcon, withIcon } from "@/components/ui-icons";
+import { ChartLine, Flag, ListOrdered, MapPin, Users } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -748,6 +754,7 @@ function buildDashboardData(
       : undefined;
   const changeStart = startBenchmark
     ? {
+        short: `${startBenchmark.source} benchmark (${utcDay(startBenchmark.snapshotDate, true)})`,
         label: `${startBenchmark.source} benchmark (${utcDay(startBenchmark.snapshotDate, true)}${(() => {
           const others = otherDays(startBenchmark.snapshotDate, perPlatformRows(startBenchmark), true);
           return others.length ? `; ${andList(others)}` : "";
@@ -882,7 +889,8 @@ export default async function ClientRankingsPage({
         {headline}
 
         <section className="mb-8">
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
+          <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+            <SectionIcon icon={MapPin} />
             Visibility by Location
           </h2>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
@@ -896,25 +904,31 @@ export default async function ClientRankingsPage({
         </section>
 
         <section className="mb-8">
-          <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
+          <h2 className={`mb-1 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+            <SectionIcon icon={ListOrdered} />
             Prompt Rankings
           </h2>
-          <InfoNote className="mb-3">
-            Each location&apos;s answers, searched as if from there. {COMMON_NOTE} Pick a location above to see one on its own.
+          <InfoNote className="mb-3" more={COMMON_NOTE}>
+            Each location&apos;s answers, searched as if from there. Pick a tab to see its prompts.
           </InfoNote>
-          <div className="space-y-8">
-            {views.map((v) => (
-              <div key={v.key}>
-                <h3 className="mb-1 text-base font-semibold text-zinc-900 dark:text-zinc-100">{v.label}</h3>
-                <InfoNote className="mb-3">{changeNote(v.data)}</InfoNote>
-                <PromptRankingTables data={v.data} />
-              </div>
-            ))}
-          </div>
+          <LocationTabs tabs={views.map((v) => ({ key: v.key, label: v.label }))}>
+            {views.map((v) => {
+              const note = changeNote(v.data);
+              return (
+                <div key={v.key}>
+                  <InfoNote className="mb-3" more={note.more}>
+                    {note.lead}
+                  </InfoNote>
+                  <PromptRankingTables data={v.data} />
+                </div>
+              );
+            })}
+          </LocationTabs>
         </section>
 
         <section className="mb-8">
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
+          <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+            <SectionIcon icon={Users} />
             Competitors by Location
           </h2>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
@@ -960,17 +974,19 @@ export default async function ClientRankingsPage({
       </section>
 
       <section className="mb-8">
-        <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
+        <h2 className={`mb-1 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+          <SectionIcon icon={ListOrdered} />
           Prompt Rankings
         </h2>
-        <InfoNote className="mb-3">
-          {COMMON_NOTE} {changeNote(data)}
+        <InfoNote className="mb-3" more={`${COMMON_NOTE} ${changeNote(data).more ?? ""}`.trim()}>
+          {changeNote(data).lead}
         </InfoNote>
         <PromptRankingTables data={data} />
       </section>
 
       <section>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
+        <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+          <SectionIcon icon={Users} />
           Competitors
         </h2>
         {data.brandTable.length > 0 && data.rankCrawls.length > 0 && (
@@ -995,27 +1011,39 @@ export default async function ClientRankingsPage({
 const COMMON_NOTE =
   "Figures are from the most recent crawl, shown per platform regardless of the Models filter above. An answer that cites your site without naming you counts as #1, the same as a mention outside the AI's list.";
 
-/** What the Prompt Rankings Change columns compare, for this view's data. */
-function changeNote(data: DashboardData): string {
+/**
+ * What the Prompt Rankings changes compare, for this view's data: a one-sentence lead and the
+ * rest behind "Read more" (the user's request, 2026-12-07).
+ */
+function changeNote(data: DashboardData): { lead: string; more: string | null } {
   const { promptChangeMode, changeStart, crawlSpan, trainingSkipped } = data;
-  if (promptChangeMode === "period") return "Change is vs. the comparison period selected in the date picker.";
-  if (promptChangeMode === "periodEmpty") return "No crawls fall in the selected Compare To period, so Change is blank.";
+  if (promptChangeMode === "period") return { lead: "Changes compare this range with the Compare To period picked in the date picker.", more: null };
+  if (promptChangeMode === "periodEmpty") return { lead: "No crawls fall in the picked Compare To period, so there are no changes to show.", more: null };
   const training = trainingSkipped
-    ? " Training Data crawls (answers given without searching the web) aren't a starting point for Live Search, so Change skips them."
+    ? " Training Data crawls (answers given without searching the web) aren't a starting point for Live Search, so the changes skip them."
     : "";
   const rest =
     " An answer that leaves you out counts as one place below the last brand it names and always below your rank in the other crawl." +
-    " Visibility, Top-3 Rate and Share of Voice Change also go platform by platform, from each platform's own first answer, and leave out a platform with only one answer so far." +
+    " Visibility, Top-3 Rate and Share of Voice changes also go platform by platform, from each platform's own first answer, and leave out a platform with only one answer so far." +
     training +
-    ' Hover a Change for details, or pick a "Compare To" period in the date picker to compare periods instead.';
+    ' Hover a change for details, or pick a "Compare To" period in the date picker to compare periods instead.';
   if (changeStart) {
     const uncovered = changeStart.uncovered;
-    return `Change is each prompt's most recent crawl (${changeStart.latest}) vs. the ${changeStart.label}, platform by platform, for ${andList(changeStart.platforms)}${uncovered.length ? `; ${andList(uncovered)} ${uncovered.length === 1 ? "wasn't" : "weren't"} part of the benchmark, so ${uncovered.length === 1 ? "its" : "their"} Change starts at ${uncovered.length === 1 ? "its" : "their"} first crawl` : ""}.${rest}`;
+    return {
+      lead: `The small colored figures are changes since the ${changeStart.short}.`,
+      more: `Each change compares a prompt's most recent crawl (${changeStart.latest}) with the ${changeStart.label}, platform by platform, for ${andList(changeStart.platforms)}${uncovered.length ? `; ${andList(uncovered)} ${uncovered.length === 1 ? "wasn't" : "weren't"} part of the benchmark, so ${uncovered.length === 1 ? "its" : "their"} change starts at ${uncovered.length === 1 ? "its" : "their"} first crawl` : ""}.${rest}`,
+    };
   }
   if (crawlSpan) {
-    return `Change is each prompt's most recent crawl vs. its first crawl in this range (${crawlSpan.first} to ${crawlSpan.latest}).${rest}`;
+    return {
+      lead: `The small colored figures are changes since each prompt's first crawl in this range (${crawlSpan.first} to ${crawlSpan.latest}).`,
+      more: rest.trim(),
+    };
   }
-  return `Change needs at least two ${trainingSkipped ? "Live Search " : ""}crawls in this range.${training} Pick a "Compare To" period in the date picker to compare periods instead.`;
+  return {
+    lead: `Changes need at least two ${trainingSkipped ? "Live Search " : ""}crawls in this range.`,
+    more: `${training} Pick a "Compare To" period in the date picker to compare periods instead.`.trim(),
+  };
 }
 
 /**
@@ -1031,7 +1059,10 @@ function VisibilityCard({ data, platformFilter, title }: { data: DashboardData; 
     <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-1 rounded-lg border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
       <div>
         {title && <div className="text-base font-semibold text-zinc-900 dark:text-zinc-100">{title}</div>}
-        <div className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Visibility over time</div>
+        <div className={`text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400 ${withIcon}`}>
+          <TileIcon icon={ChartLine} />
+          Visibility over time
+        </div>
       </div>
       <div className="text-right">
         <div className="flex items-baseline justify-end gap-2">
@@ -1062,40 +1093,24 @@ function VisibilityCard({ data, platformFilter, title }: { data: DashboardData; 
   );
 }
 
-// Prompt Rankings' percentage columns, each with its own Change (Top-3 Rate and
-// Share of Voice got theirs 2026-11-23, at the user's request).
-const PP_COLUMNS = ["Visibility", "Top-3 Rate", "Share of Voice"] as const;
+// Prompt Rankings' percentage columns, each with its change beside it (Top-3 Rate and Share of
+// Voice got theirs 2026-11-23, at the user's request; beside the value since 2026-12-07).
+const PP_COLUMNS: { label: string; pct: (p: PromptRankRow) => number | null; change: (p: PromptRankRow) => ChangeCell }[] = [
+  { label: "Visibility", pct: (p) => p.visibilityPct, change: (p) => ({ change: p.visibilityChange, title: p.visibilityChangeTitle }) },
+  { label: "Top-3 Rate", pct: (p) => p.top3Rate, change: (p) => p.top3Change },
+  { label: "Share of Voice", pct: (p) => p.shareOfVoicePct, change: (p) => p.sovChange },
+];
+
+// The prompt column's header: pinned sideways like its cells (phones), above them when the header sticks.
+const PROMPT_HEAD =
+  "sticky left-0 z-[3] min-w-[11rem] md:min-w-[16rem] px-4 py-2 shadow-[inset_-1px_0_0_var(--color-zinc-200)] dark:shadow-[inset_-1px_0_0_var(--color-zinc-800)]";
+const DIVIDED = "border-l border-zinc-100 px-3 py-2 text-right tabular-nums whitespace-nowrap dark:border-zinc-900";
 
 /**
- * A "%" cell and its Change cell in percentage points: green up, red down, a
- * dash when it rounds to no change or there's nothing to compare. Hover = how
- * the Change was worked out.
+ * Prompt Rankings: a table per category, each platform's rank ("#2") with its change beside it,
+ * then the three percentages with theirs. Column headers sort; the header stays in view while
+ * the table scrolls (the user's request, 2026-12-07).
  */
-function PctWithChange({ pct, cell }: { pct: number | null; cell: ChangeCell }) {
-  const pp = cell.change == null ? null : Math.round(cell.change);
-  return (
-    <>
-      <td className="border-l border-zinc-100 px-1.5 py-2 text-right tabular-nums whitespace-nowrap dark:border-zinc-900">
-        {pct != null ? `${pct.toFixed(0)}%` : "—"}
-      </td>
-      <td className="px-1.5 py-2 text-right tabular-nums whitespace-nowrap" title={cell.title ?? undefined}>
-        {pp == null ? (
-          <span className="text-zinc-300 dark:text-zinc-700">—</span>
-        ) : (
-          <span
-            className={
-              pp > 0 ? "text-emerald-600 dark:text-emerald-400" : pp < 0 ? "text-red-600 dark:text-red-400" : "text-zinc-400 dark:text-zinc-600"
-            }
-          >
-            {pp > 0 ? `+${pp}pp` : pp < 0 ? `-${Math.abs(pp)}pp` : "–"}
-          </span>
-        )}
-      </td>
-    </>
-  );
-}
-
-/** Prompt Rankings: a table per category, each platform with its own Rank and Change. */
 function PromptRankingTables({ data }: { data: DashboardData }) {
   const { promptRankings, platformsAvailable } = data;
   if (promptRankings.length === 0) {
@@ -1111,6 +1126,21 @@ function PromptRankingTables({ data }: { data: DashboardData }) {
     list.push(p);
     promptGroups.set(p.category ?? "uncategorized", list);
   }
+  const head = "border-l border-zinc-200 px-3 py-2 whitespace-nowrap dark:border-zinc-800";
+  const columns: SortableColumn[] = [
+    { label: "Prompt", className: PROMPT_HEAD, sort: "asc" },
+    ...platformsAvailable.map(
+      (p): SortableColumn => ({
+        label: PLATFORM_LABEL[p] ?? p,
+        className: head,
+        align: "right",
+        sort: "asc",
+        title: `Your rank in ${PLATFORM_LABEL[p] ?? p}'s answer, with its change beside it`,
+      }),
+    ),
+    ...PP_COLUMNS.map((c): SortableColumn => ({ label: c.label, className: head, align: "right", sort: "desc" })),
+  ];
+  const none = <span className="text-zinc-300 dark:text-zinc-700">—</span>;
   return (
     <div className="space-y-6">
       {Array.from(promptGroups.entries()).map(([category, prompts]) => (
@@ -1118,91 +1148,40 @@ function PromptRankingTables({ data }: { data: DashboardData }) {
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-400 dark:text-zinc-500">
             {CATEGORY_LABEL[category] ?? category}
           </h3>
-          <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-            <table className="w-full text-sm">
-              <thead className="bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
-                <tr>
-                  {/* Prompt column stays pinned while the platform columns scroll sideways (phones). */}
-                  <th rowSpan={2} className={`${PROMPT_COL} bg-zinc-100 px-4 py-2 align-bottom font-medium dark:bg-zinc-900`}>
-                    Prompt
-                  </th>
-                  {platformsAvailable.map((platform) => (
-                    <th
-                      key={platform}
-                      colSpan={2}
-                      className="border-l border-zinc-200 px-2 py-1 text-center font-medium whitespace-nowrap dark:border-zinc-800"
-                    >
-                      {PLATFORM_LABEL[platform] ?? platform}
-                    </th>
-                  ))}
-                  {PP_COLUMNS.map((label) => (
-                    <th
-                      key={label}
-                      colSpan={2}
-                      className="border-l border-zinc-200 px-2 py-1 text-center font-medium whitespace-nowrap dark:border-zinc-800"
-                    >
-                      {label}
-                    </th>
-                  ))}
-                </tr>
-                <tr>
-                  {platformsAvailable.map((platform) => (
-                    <Fragment key={platform}>
-                      <th className="border-l border-zinc-200 px-1.5 py-1.5 text-right text-[10px] font-medium tabular-nums dark:border-zinc-800">
-                        Rank
-                      </th>
-                      <th className="px-1.5 py-1.5 text-right text-[10px] font-medium tabular-nums">Change</th>
-                    </Fragment>
-                  ))}
-                  {PP_COLUMNS.map((label) => (
-                    <Fragment key={label}>
-                      <th className="border-l border-zinc-200 px-1.5 py-1.5 text-right text-[10px] font-medium tabular-nums dark:border-zinc-800">
-                        %
-                      </th>
-                      <th className="px-1.5 py-1.5 text-right text-[10px] font-medium tabular-nums">Change</th>
-                    </Fragment>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
-                {prompts.map((p) => (
-                  <tr key={p.key} className="bg-white dark:bg-zinc-950">
+          <div className={tableBox(true)}>
+            <SortableTable
+              sticky
+              columns={columns}
+              rows={prompts.map((p) => ({
+                key: p.key,
+                className: "bg-white dark:bg-zinc-950",
+                values: [p.text, ...platformsAvailable.map((pl) => p.platforms[pl]?.avgRank ?? null), ...PP_COLUMNS.map((c) => c.pct(p))],
+                cells: (
+                  <>
                     <td className={`${PROMPT_COL} bg-white px-4 py-2 text-zinc-700 dark:bg-zinc-950 dark:text-zinc-300`}>{p.text}</td>
-                    {platformsAvailable.map((platform) => {
-                      const cell = p.platforms[platform];
+                    {platformsAvailable.map((pl) => {
+                      const cell = p.platforms[pl];
                       return (
-                        <Fragment key={platform}>
-                          <td className="border-l border-zinc-100 px-1.5 py-2 text-right tabular-nums whitespace-nowrap dark:border-zinc-900">
-                            {cell?.avgRank != null ? cell.avgRank.toFixed(1) : "—"}
-                          </td>
-                          <td className="px-1.5 py-2 text-right tabular-nums whitespace-nowrap" title={cell?.changeTitle ?? undefined}>
-                            {cell?.movement == null ? (
-                              <span className="text-zinc-300 dark:text-zinc-700">—</span>
-                            ) : (
-                              <span
-                                className={
-                                  cell.movement > 0
-                                    ? "text-emerald-600 dark:text-emerald-400"
-                                    : cell.movement < 0
-                                      ? "text-red-600 dark:text-red-400"
-                                      : "text-zinc-400 dark:text-zinc-600"
-                                }
-                              >
-                                {cell.movement > 0 ? "+" : cell.movement < 0 ? "-" : "–"}
-                                {cell.movement !== 0 ? Math.abs(cell.movement).toFixed(1) : ""}
-                              </span>
-                            )}
-                          </td>
-                        </Fragment>
+                        <td key={pl} className={DIVIDED}>
+                          {cell?.avgRank != null ? <span className="text-zinc-900 dark:text-zinc-100">{rankText(cell.avgRank)}</span> : none}
+                          <ChangeChip kind="rank" value={cell?.movement} title={cell?.changeTitle} />
+                        </td>
                       );
                     })}
-                    <PctWithChange pct={p.visibilityPct} cell={{ change: p.visibilityChange, title: p.visibilityChangeTitle }} />
-                    <PctWithChange pct={p.top3Rate} cell={p.top3Change} />
-                    <PctWithChange pct={p.shareOfVoicePct} cell={p.sovChange} />
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    {PP_COLUMNS.map((c) => {
+                      const v = c.pct(p);
+                      const ch = c.change(p);
+                      return (
+                        <td key={c.label} className={DIVIDED}>
+                          {v != null ? <span className="text-zinc-900 dark:text-zinc-100">{v.toFixed(0)}%</span> : none}
+                          <ChangeChip kind="pp" value={ch.change} title={ch.title} />
+                        </td>
+                      );
+                    })}
+                  </>
+                ),
+              }))}
+            />
           </div>
         </div>
       ))}
@@ -1210,7 +1189,7 @@ function PromptRankingTables({ data }: { data: DashboardData }) {
   );
 }
 
-/** The Competitors table (compact: narrower cells, for a location's column in the All locations view). */
+/** The Competitors table (compact: narrower cells, for a location's column in the All locations view). Headers sort. */
 function CompetitorTable({
   data,
   platformFilter,
@@ -1233,24 +1212,25 @@ function CompetitorTable({
   const cell = compact ? "px-2 py-2" : "px-4 py-3";
   const head = compact ? "px-2 py-2" : "px-4 py-2";
   const totalAppearances = brandTable.reduce((a, c) => a + c.appearances, 0);
+  const columns: SortableColumn[] = [
+    { label: "Rank", className: head, sort: "asc" },
+    { label: "Brand", className: head, sort: "asc" },
+    { label: "Position", className: head, sort: "asc", align: "right" },
+    { label: "Visibility", className: head, sort: "desc", align: "right" },
+    { label: "Share of Voice", className: head, sort: "desc", align: "right" },
+  ];
   return (
     <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-      <table className="w-full text-sm">
-        <thead className="bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
-          <tr>
-            <th className={`${head} font-medium`}>Rank</th>
-            <th className={`${head} font-medium`}>Brand</th>
-            <th className={`${head} font-medium tabular-nums`}>Position</th>
-            <th className={`${head} font-medium tabular-nums`}>Visibility</th>
-            <th className={`${head} font-medium tabular-nums`}>Share of Voice</th>
-            {hasComparison && <th className={`${head} font-medium tabular-nums`}>Change</th>}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
-          {brandTable.slice(0, limit).map((b, i) => {
-            const sov = totalAppearances ? (b.appearances / totalAppearances) * 100 : 0;
-            return (
-              <tr key={b.key} className={b.isClientBrand ? "bg-blue-50 dark:bg-blue-950/40" : "bg-white dark:bg-zinc-950"}>
+      <SortableTable
+        columns={columns}
+        rows={brandTable.slice(0, limit).map((b, i) => {
+          const sov = totalAppearances ? (b.appearances / totalAppearances) * 100 : 0;
+          return {
+            key: b.key,
+            className: b.isClientBrand ? "bg-blue-50 dark:bg-blue-950/40" : "bg-white dark:bg-zinc-950",
+            values: [i + 1, b.name, b.avgPosition, b.visibilityPct, sov],
+            cells: (
+              <>
                 <td className={`${cell} tabular-nums text-zinc-500 dark:text-zinc-400`}>#{i + 1}</td>
                 <td className={`${cell} font-medium text-zinc-900 dark:text-zinc-100`}>
                   {b.name}
@@ -1260,33 +1240,17 @@ function CompetitorTable({
                     </span>
                   )}
                 </td>
-                <td className={`${cell} tabular-nums`}>{b.avgPosition != null ? b.avgPosition.toFixed(1) : "—"}</td>
-                <td className={`${cell} tabular-nums`}>{b.visibilityPct.toFixed(1)}%</td>
-                <td className={`${cell} tabular-nums`}>{sov.toFixed(1)}%</td>
-                {hasComparison && (
-                  <td className={`${cell} tabular-nums`}>
-                    {b.delta == null ? (
-                      <span className="text-zinc-400 dark:text-zinc-600">—</span>
-                    ) : (
-                      <span
-                        className={
-                          b.delta > 0
-                            ? "text-emerald-600 dark:text-emerald-400"
-                            : b.delta < 0
-                              ? "text-red-600 dark:text-red-400"
-                              : "text-zinc-400 dark:text-zinc-600"
-                        }
-                      >
-                        {b.delta > 0 ? "▲" : b.delta < 0 ? "▼" : "–"} {Math.abs(b.delta).toFixed(1)}pp
-                      </span>
-                    )}
-                  </td>
-                )}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                <td className={`${cell} text-right tabular-nums`}>{b.avgPosition != null ? b.avgPosition.toFixed(1) : "—"}</td>
+                <td className={`${cell} text-right tabular-nums whitespace-nowrap`}>
+                  {b.visibilityPct.toFixed(1)}%
+                  {hasComparison && <ChangeChip kind="pp" value={b.delta} decimals={1} title="Change vs. the Compare To period" />}
+                </td>
+                <td className={`${cell} text-right tabular-nums`}>{sov.toFixed(1)}%</td>
+              </>
+            ),
+          };
+        })}
+      />
     </div>
   );
 }
@@ -1296,7 +1260,8 @@ function BenchmarkBaseline({ benchmarks }: { benchmarks: DashboardData["benchmar
   if (benchmarks.length === 0) return null;
   return (
     <section className="mt-8">
-      <h2 className="mb-1 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
+      <h2 className={`mb-1 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+        <SectionIcon icon={Flag} />
         Benchmark Competitor Baseline
       </h2>
       <InfoNote className="mb-3">

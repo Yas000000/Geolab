@@ -8,6 +8,8 @@ import { CATEGORY_LABEL } from "@/lib/geo-platform-map";
 import { COST_PAGE_CHECKS, COST_PER_PROMPT, COST_PER_SITE, latestOutreachPlans, outreachOverview } from "@/lib/outreach";
 import { requireTab } from "@/lib/viewer";
 import { ClientHeadline } from "@/components/client-headline";
+import { SectionIcon, withIcon } from "@/components/ui-icons";
+import { FileText, Globe, ListChecks, ListOrdered, Route, Send } from "lucide-react";
 import { InfoNote } from "@/components/info-note";
 
 export const dynamic = "force-dynamic";
@@ -429,7 +431,10 @@ export default async function OutreachPage({
       {/* A client login sees when the plan was built, but no build costs or buttons. */}
       {!isTeam && (
         <section className="mb-8 rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">
-          <h2 className={sectionTitle}>Outreach Plan</h2>
+          <h2 className={`${sectionTitle} ${withIcon}`}>
+                <SectionIcon icon={Send} />
+                Outreach Plan
+              </h2>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
             {complete
               ? `Updated ${crawlDay(complete.createdAt)} from the ${crawlDay(new Date(plan!.crawlDate))} crawl.`
@@ -440,7 +445,10 @@ export default async function OutreachPage({
 
       {isTeam && (
       <section className="mb-8 rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">
-        <h2 className={sectionTitle}>Outreach Plan</h2>
+        <h2 className={`${sectionTitle} ${withIcon}`}>
+                <SectionIcon icon={Send} />
+                Outreach Plan
+              </h2>
         <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
           {complete
             ? `Built ${crawlDay(complete.createdAt)} from the ${crawlDay(new Date(plan!.crawlDate))} crawl. That build cost ${money(complete.costUsd)}.`
@@ -502,7 +510,10 @@ export default async function OutreachPage({
           </p>
 
           <section className="mb-8">
-            <h2 className={sectionTitle}>Routes at a Glance</h2>
+            <h2 className={`${sectionTitle} ${withIcon}`}>
+                <SectionIcon icon={Route} />
+                Routes at a Glance
+              </h2>
             <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {plan.groups.map((g) => (
                 <div key={g.key} className="rounded-lg border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
@@ -518,8 +529,14 @@ export default async function OutreachPage({
 
           {ranked.length > 0 && (
             <section className="mb-8">
-              <h2 className={sectionTitle}>Priority Order</h2>
-              <InfoNote className="mb-3">
+              <h2 className={`${sectionTitle} ${withIcon}`}>
+                <SectionIcon icon={ListOrdered} />
+                Priority Order
+              </h2>
+              <InfoNote
+                className="mb-3"
+                more={
+                  <>
                 Priority weighs <strong>Existing</strong> and <strong>Potential</strong>{" "}
                 {Math.round(plan.existing_weight * 100)}/{Math.round((1 - plan.existing_weight) * 100)}.{" "}
                 <strong>Existing</strong> is what AI cites today: how many of the {total} prompts cite the site, weighed
@@ -535,6 +552,10 @@ export default async function OutreachPage({
                 , each adjusted for how much a prompt&apos;s answers rely on that kind of page. Getting onto a page AI
                 already cites adds no new page, so those sites have Existing only.
                 {plan.rates.list?.reason ? ` Why the placed-article estimate: ${plan.rates.list.reason}` : ""}
+                  </>
+                }
+              >
+                Sites are ranked by what AI cites today (Existing) and what a new page could do (Potential).
               </InfoNote>
               <div className={tableWrap}>
                 <table className="w-full text-sm">
@@ -603,12 +624,22 @@ export default async function OutreachPage({
 
           {ownPages.length > 0 && (
             <section className="mb-8">
-              <h2 className={sectionTitle}>Answer With Your Own Page</h2>
-              <InfoNote className="mb-3">
-                These cited pages are competitors&apos; own lists and service pages. A rival rarely adds another firm to
-                its own list, so the realistic answer is a stronger page on {brand}&apos;s own site, answering the same
-                question, for AI platforms to cite.
-                {ownLever ? ` They are the pages to answer first under action #${ownLever.num}.` : ""}
+              <h2 className={`${sectionTitle} ${withIcon}`}>
+                <SectionIcon icon={FileText} />
+                Answer With Your Own Page
+              </h2>
+              <InfoNote
+                className="mb-3"
+                more={
+                  <>
+                    A rival rarely adds another firm to its own list, so the realistic answer is a stronger page on{" "}
+                    {brand}&apos;s own site, answering the same question, for AI platforms to cite.
+                    {ownLever ? ` They are the pages to answer first under action #${ownLever.num}.` : ""}
+                  </>
+                }
+              >
+                These cited pages are competitors&apos; own lists and service pages, best answered with a page on
+                {brand}&apos;s own site.
               </InfoNote>
               <div className={tableWrap}>
                 <table className="w-full text-sm">
@@ -664,9 +695,15 @@ export default async function OutreachPage({
 
           {plan.prompts.length > 0 && (
             <section className="mb-8">
-              <h2 className={sectionTitle}>Prompt Action Plan</h2>
-              <InfoNote className="mb-3">
-                What to do for each tracked prompt, drawn from the priority order above. Cited sites that share a route
+              <h2 className={`${sectionTitle} ${withIcon}`}>
+                <SectionIcon icon={ListChecks} />
+                Prompt Action Plan
+              </h2>
+              <InfoNote
+                className="mb-3"
+                more={
+                  <>
+                Drawn from the priority order above. Cited sites that share a route
                 are combined into one action. Every prompt where {brand} isn&apos;t in the top 3 also gets the two
                 actions that create a new page. Actions are listed in priority order for the prompt, so the first is
                 the prompt&apos;s top move. Competitor-owned lists appear only as pages to answer with {brand}&apos;s
@@ -675,6 +712,10 @@ export default async function OutreachPage({
                 is an AI model&apos;s judgment of where {brand} would likely land if it completed that action alone and
                 AI kept citing the same sources; for the two new-page actions, it gives the chance of the top 3 once AI
                 cites that page. Both are estimates, not measured results.
+                  </>
+                }
+              >
+                What to do for each tracked prompt, top move first.
               </InfoNote>
               <div className={tableWrap}>
                 <table className="w-full text-sm">
@@ -753,7 +794,10 @@ export default async function OutreachPage({
 
           {targets.length > 0 && (
             <section className="mb-8">
-              <h2 className={sectionTitle}>Outreach Plan by Site</h2>
+              <h2 className={`${sectionTitle} ${withIcon}`}>
+                <SectionIcon icon={Globe} />
+                Outreach Plan by Site
+              </h2>
               <div className="mt-2 space-y-4">
                 {targets.map(({ num, site }) => (
                   <SiteCard key={site!.domain} s={site!} num={num} brand={brand} total={total} isTeam={isTeam} />

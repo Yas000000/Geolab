@@ -5,6 +5,8 @@ import { sheetsConfigured } from "@/lib/google-sheets";
 import { mozConfigured } from "@/lib/moz";
 import { LINKING_SHEET_URL, LINKING_TAB, sheetSummary } from "@/lib/linking-order";
 import { LinkingOrderFill } from "@/components/linking-order-fill";
+import { SectionIcon, withIcon } from "@/components/ui-icons";
+import { Rows3 } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -42,14 +44,20 @@ export default async function LinkingOrderPage() {
           </p>
         </header>
 
-        <InfoNote className="mb-6">
-          Lay out the {LINKING_TAB} tab as usual: the clients, each row&apos;s Tier and how many rows each client gets.
-          Leave Keyword and Target URL blank on the rows you want filled. Preview picks a page for each row from that
-          client&apos;s Backlink Targets (most room for growth first, Tier 1 rows first) and an anchor shortened from the
-          GEO prompts that cite the page. Pages with fewer than 12 linking sites in Moz get a new variation each time;
-          after that no keyword anchor goes over 8%. Nothing is written until you click Write, and Write only fills cells
-          that are still blank. Strategist and Order Notes are filled too when blank, copied from that client&apos;s
-          other rows.
+        <InfoNote
+          className="mb-6"
+          more={
+            <>
+              Lay out the {LINKING_TAB} tab as usual: the clients, each row&apos;s Tier and how many rows each client gets.
+              Preview picks a page for each row from that client&apos;s Backlink Targets (most room for growth first, Tier 1
+              rows first) and an anchor shortened from the GEO prompts that cite the page. Pages with fewer than 12 linking
+              sites in Moz get a new variation each time; after that no keyword anchor goes over 8%. Write only fills cells
+              that are still blank. Strategist and Order Notes are filled too when blank, copied from that client&apos;s
+              other rows.
+            </>
+          }
+        >
+          Leave Keyword and Target URL blank on the rows to fill, then Preview. Nothing is written until you click Write.
         </InfoNote>
 
         {!ready ? (
@@ -65,7 +73,10 @@ export default async function LinkingOrderPage() {
         ) : (
           <>
             <section className="mb-8">
-              <h2 className={sectionTitle}>Rows Waiting to Be Filled</h2>
+              <h2 className={`${sectionTitle} ${withIcon}`}>
+            <SectionIcon icon={Rows3} />
+            Rows Waiting to Be Filled
+          </h2>
               {summary!.toFill.length === 0 ? (
                 <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
                   None of the {summary!.orderRows} rows in {LINKING_TAB} has a blank Keyword or Target URL. Add rows with

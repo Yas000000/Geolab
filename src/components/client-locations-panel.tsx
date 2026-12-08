@@ -70,10 +70,16 @@ export function ClientLocationsPanel({ clientId, locations }: { clientId: string
 
   return (
     <div className="space-y-4">
-      <InfoNote>
-        Live Search asks each prompt once for every location it&apos;s ticked for in Tracked Prompts, as if searching from
-        there, so each location costs about as much as another full Live Search. Training Search answers from the AI&apos;s
-        memory and ignores locations. Every tab can show one location or all of them side by side.
+      <InfoNote
+        more={
+          <>
+            Live Search asks each prompt once for every location it&apos;s ticked for in Tracked Prompts, as if searching from
+            there. Training Search answers from the AI&apos;s memory and ignores locations. Every tab can show one location or
+            all of them side by side.
+          </>
+        }
+      >
+        Each location costs about as much as another full Live Search.
       </InfoNote>
 
       {locations.length > 0 ? (

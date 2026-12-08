@@ -4,6 +4,8 @@ import { CompetitorManager } from "@/components/competitor-manager";
 import { requireTab } from "@/lib/viewer";
 import { ClientHeadline } from "@/components/client-headline";
 import { InfoNote } from "@/components/info-note";
+import { SectionIcon, withIcon } from "@/components/ui-icons";
+import { Users } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -55,18 +57,23 @@ export default async function ClientCompetitorsPage({
       )}
 
       <section>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
+        <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+          <SectionIcon icon={Users} />
           Competitors
         </h2>
-        <InfoNote className="mb-3">
+        <InfoNote
+          className="mb-3"
+          more={
+            viewer.role === "TEAM"
+              ? "Competitors are also detected automatically from run results. Add one here only if it should be tracked even before it shows up in a response."
+              : "Competitors are picked up automatically from the brands AI answers name alongside yours."
+          }
+        >
           Feeds the Competitors table on{" "}
           <a href={`/clients/${id}/rankings`} className="underline">
             GEO Rankings
           </a>
-          .{" "}
-          {viewer.role === "TEAM"
-            ? "Competitors are also detected automatically from run results — add one here only if it should be tracked even before it shows up in a response."
-            : "Competitors are picked up automatically from the brands AI answers name alongside yours."}
+          .
         </InfoNote>
         <CompetitorManager
           clientId={id}

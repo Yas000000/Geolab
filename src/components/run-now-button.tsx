@@ -69,12 +69,19 @@ export function RunNowButton({ clientId }: { clientId: string }) {
           {running === "training" ? "Running…" : "Training Search"}
         </button>
       </div>
-      <InfoNote className="mt-2">
-        Both re-run this client&apos;s existing tracked prompts immediately. <strong>Live Search</strong> makes each
-        platform do a real web search before answering, reflecting current results, and includes Perplexity.{" "}
-        <strong>Training Search</strong> answers from each model&apos;s training data only, with no web access --
-        faster and cheaper, but can be stale. Perplexity always searches the web, so it isn&apos;t part of Training
-        Search.
+      <InfoNote
+        className="mt-2"
+        more={
+          <>
+            <strong>Live Search</strong> makes each platform do a real web search before answering, reflecting current
+            results, and includes Perplexity. <strong>Training Search</strong> answers from each model&apos;s training data
+            only, with no web access: faster and cheaper, but it can be stale. Perplexity always searches the web, so it
+            isn&apos;t part of Training Search.
+          </>
+        }
+      >
+        Both re-run this client&apos;s tracked prompts now: Live Search searches the web first, Training Search answers from
+        memory.
       </InfoNote>
 
       {running && (

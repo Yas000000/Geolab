@@ -10,6 +10,11 @@ import { summarizeMentionBacking, type BackingCounts } from "@/lib/mention-backi
 import { requireTab } from "@/lib/viewer";
 import { InfoNote } from "@/components/info-note";
 import { ClientHeadline } from "@/components/client-headline";
+import { SortableTable, type SortableColumn } from "@/components/sortable-table";
+import { tableBox } from "@/components/table-box";
+import { ChangeChip } from "@/components/change-chip";
+import { SectionIcon, TileIcon, withIcon } from "@/components/ui-icons";
+import { FileText, Globe, Link, ListOrdered, MapPin, Quote, ShieldCheck } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -298,7 +303,10 @@ export default async function ClientCitationsPage({
         <>
           <section className="mb-8 grid gap-3 sm:grid-cols-3">
             <div className={card}>
-              <div className={cardLabel}>Answers Citing Your Site</div>
+              <div className={`${cardLabel} ${withIcon}`}>
+                <TileIcon icon={Link} />
+                Answers Citing Your Site
+              </div>
               <div className="mt-1 flex items-baseline gap-3">
                 <div className="text-3xl font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
                   {summary.ownSitePct.toFixed(1)}%
@@ -315,7 +323,10 @@ export default async function ClientCitationsPage({
               </div>
             </div>
             <div className={card}>
-              <div className={cardLabel}>Answers With Sources</div>
+              <div className={`${cardLabel} ${withIcon}`}>
+                <TileIcon icon={Quote} />
+                Answers With Sources
+              </div>
               <div className="mt-1 text-3xl font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
                 {summary.answersWithCitations}
               </div>
@@ -324,7 +335,10 @@ export default async function ClientCitationsPage({
               </div>
             </div>
             <div className={card}>
-              <div className={cardLabel}>Sites Cited</div>
+              <div className={`${cardLabel} ${withIcon}`}>
+                <TileIcon icon={Globe} />
+                Sites Cited
+              </div>
               <div className="mt-1 text-3xl font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
                 {summary.sites.length}
               </div>
@@ -336,56 +350,63 @@ export default async function ClientCitationsPage({
           </section>
 
           <section className="mb-8">
-            <h2 className={sectionTitle}>Most Cited Sites</h2>
-            <InfoNote className="mb-3">
-              The sites AI answers link to as sources for this client&apos;s prompts. Share is the % of answers that
-              cite the site at least once.
-              {comparison
-                ? " Change is vs. the comparison period."
-                : comparisonRange
-                  ? " No Live Search answers fall in the selected Compare To period, so Change is blank."
-                  : " Pick a \"Compare To\" period to see Change."}
+            <h2 className={`${sectionTitle} ${withIcon}`}>
+              <SectionIcon icon={Globe} />
+              Most Cited Sites
+            </h2>
+            <InfoNote
+              className="mb-3"
+              more={
+                <>
+                  Share is the % of answers that cite the site at least once.
+                  {comparison
+                    ? " The small colored figures are changes vs. the comparison period."
+                    : comparisonRange
+                      ? " No Live Search answers fall in the selected Compare To period, so there are no changes to show."
+                      : " Pick a \"Compare To\" period to see changes."}
+                </>
+              }
+            >
+              The sites AI answers use as sources for your prompts.
             </InfoNote>
-            <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-              <table className="w-full text-sm">
-                <thead className={thead}>
-                  <tr>
-                    <th className="px-4 py-2 font-medium">Rank</th>
-                    <th className="px-4 py-2 font-medium">Site</th>
-                    <th className="px-4 py-2 text-right font-medium tabular-nums">Answers</th>
-                    <th className="px-4 py-2 text-right font-medium tabular-nums">Share</th>
-                    {platformsAvailable.map((p) => (
-                      <th key={p} className="px-3 py-2 text-right font-medium tabular-nums">
-                        {PLATFORM_LABEL[p] ?? p}
-                      </th>
-                    ))}
-                    {comparison && <th className="px-4 py-2 text-right font-medium tabular-nums">Change</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
-                  {summary.sites.slice(0, 25).map((s, i) => (
-                    <tr key={s.domain} className={s.isOwn ? "bg-blue-50 dark:bg-blue-950/40" : "bg-white dark:bg-zinc-950"}>
+            <div className={tableBox(false)}>
+              <SortableTable
+                columns={[
+                  { label: "Rank", sort: "asc" },
+                  { label: "Site", sort: "asc" },
+                  { label: "Answers", sort: "desc", align: "right" },
+                  { label: "Share", sort: "desc", align: "right" },
+                  ...platformsAvailable.map(
+                    (p): SortableColumn => ({ label: PLATFORM_LABEL[p] ?? p, className: "px-3 py-2", sort: "desc", align: "right" }),
+                  ),
+                ]}
+                rows={summary.sites.slice(0, 25).map((s, i) => ({
+                  key: s.domain,
+                  className: s.isOwn ? "bg-blue-50 dark:bg-blue-950/40" : "bg-white dark:bg-zinc-950",
+                  values: [i + 1, s.domain, s.answers, s.sharePct, ...platformsAvailable.map((p) => s.byPlatform[p] ?? null)],
+                  cells: (
+                    <>
                       <td className="px-4 py-2 tabular-nums text-zinc-500 dark:text-zinc-400">#{i + 1}</td>
                       <td className="px-4 py-2 font-medium text-zinc-900 dark:text-zinc-100">
                         {s.domain}
                         {s.isOwn && <YouBadge />}
                       </td>
                       <td className="px-4 py-2 text-right tabular-nums">{s.answers}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{s.sharePct.toFixed(1)}%</td>
+                      <td className="px-4 py-2 text-right tabular-nums whitespace-nowrap">
+                        {s.sharePct.toFixed(1)}%
+                        {comparison && (
+                          <ChangeChip kind="pp" decimals={1} value={s.sharePct - (comparisonShare.get(s.domain) ?? 0)} title="Change vs. the comparison period" />
+                        )}
+                      </td>
                       {platformsAvailable.map((p) => (
                         <td key={p} className="px-3 py-2 text-right tabular-nums text-zinc-600 dark:text-zinc-400">
                           {s.byPlatform[p] ?? <span className="text-zinc-300 dark:text-zinc-700">—</span>}
                         </td>
                       ))}
-                      {comparison && (
-                        <td className="px-4 py-2 text-right tabular-nums">
-                          <Delta value={s.sharePct - (comparisonShare.get(s.domain) ?? 0)} />
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                    </>
+                  ),
+                }))}
+              />
             </div>
             {summary.sites.length > 25 && (
               <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
@@ -395,23 +416,27 @@ export default async function ClientCitationsPage({
           </section>
 
           <section className="mb-8">
-            <h2 className={sectionTitle}>Your Cited Pages</h2>
+            <h2 className={`${sectionTitle} ${withIcon}`}>
+              <SectionIcon icon={FileText} />
+              Your Cited Pages
+            </h2>
             {ownPages.length === 0 ? (
               <div className="mt-3 rounded-lg border border-zinc-200 bg-white px-4 py-6 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
                 No answer in this range cited a page on {ownDomain ?? "the client's site"}.
               </div>
             ) : (
-              <div className="mt-3 overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-                <table className="w-full text-sm">
-                  <thead className={thead}>
-                    <tr>
-                      <th className="px-4 py-2 font-medium">Page</th>
-                      <th className="px-4 py-2 text-right font-medium tabular-nums">Answers</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
-                    {ownPages.map((p) => (
-                      <tr key={p.url} className="bg-white dark:bg-zinc-950">
+              <div className={`mt-3 ${tableBox(false)}`}>
+                <SortableTable
+                  columns={[
+                    { label: "Page", sort: "asc" },
+                    { label: "Answers", sort: "desc", align: "right" },
+                  ]}
+                  rows={ownPages.map((p) => ({
+                    key: p.url,
+                    className: "bg-white dark:bg-zinc-950",
+                    values: [p.title ?? shortUrl(p.url), p.answers],
+                    cells: (
+                      <>
                         <td className="px-4 py-2">
                           <a href={p.url} target="_blank" rel="noreferrer" className="text-blue-700 underline dark:text-blue-400">
                             {p.title ?? shortUrl(p.url)}
@@ -419,23 +444,33 @@ export default async function ClientCitationsPage({
                           <div className="text-xs break-all text-zinc-400 dark:text-zinc-500">{shortUrl(p.url)}</div>
                         </td>
                         <td className="px-4 py-2 text-right tabular-nums">{p.answers}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                      </>
+                    ),
+                  }))}
+                />
               </div>
             )}
           </section>
 
           <section className="mb-8">
-            <h2 className={sectionTitle}>What Backs Your Mentions</h2>
-            <InfoNote className="mb-3">
-              Every answer that mentions {brandName} by name or by linking your site, and the page the AI linked to
-              that mention: your own site, a third-party page or nothing. Your Site counts answers that link at least
-              one of your pages, even alongside others. ChatGPT, Claude and Gemini only: Perplexity doesn&apos;t say
-              which source backs which part of its answer.
-              {spanRuns.length > 0 &&
-                ` Based on ${spanRuns.length} Live Search crawl${spanRuns.length === 1 ? "" : "s"} in this range; crawls from before mid-November 2026 didn't save this.`}
+            <h2 className={`${sectionTitle} ${withIcon}`}>
+              <SectionIcon icon={ShieldCheck} />
+              What Backs Your Mentions
+            </h2>
+            <InfoNote
+              className="mb-3"
+              more={
+                <>
+                  Every answer that mentions {brandName} by name or by linking your site counts. Your Site counts answers
+                  that link at least one of your pages, even alongside others. ChatGPT, Claude and Gemini only:
+                  Perplexity doesn&apos;t say which source backs which part of its answer.
+                  {spanRuns.length > 0 &&
+                    ` Based on ${spanRuns.length} Live Search crawl${spanRuns.length === 1 ? "" : "s"} in this range; crawls from before mid-November 2026 didn't save this.`}
+                </>
+              }
+            >
+              When an answer mentions you, the page it links to for that mention: your own site, a third-party page or
+              nothing.
             </InfoNote>
             {platformFilter === "PERPLEXITY" ? (
               <div className={`${card} text-sm text-zinc-500 dark:text-zinc-400`}>
@@ -504,19 +539,20 @@ export default async function ClientCitationsPage({
                     <h3 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-400 dark:text-zinc-500">
                       Pages Linked Where AI Mentions You
                     </h3>
-                    <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-                      <table className="w-full text-sm">
-                        <thead className={thead}>
-                          <tr>
-                            <th className="px-4 py-2 font-medium">Page</th>
-                            <th className="px-4 py-2 font-medium">Site</th>
-                            <th className="px-4 py-2 text-right font-medium tabular-nums">Answers</th>
-                            <th className="px-4 py-2 font-medium">Engines</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
-                          {backing.pages.slice(0, 15).map((p) => (
-                            <tr key={p.url} className={p.isOwn ? "bg-blue-50 dark:bg-blue-950/40" : "bg-white dark:bg-zinc-950"}>
+                    <div className={tableBox(false)}>
+                      <SortableTable
+                        columns={[
+                          { label: "Page", sort: "asc" },
+                          { label: "Site", sort: "asc" },
+                          { label: "Answers", sort: "desc", align: "right" },
+                          { label: "Engines" },
+                        ]}
+                        rows={backing.pages.slice(0, 15).map((p) => ({
+                          key: p.url,
+                          className: p.isOwn ? "bg-blue-50 dark:bg-blue-950/40" : "bg-white dark:bg-zinc-950",
+                          values: [p.title ?? shortUrl(p.url), p.domain, p.answers, null],
+                          cells: (
+                            <>
                               <td className="min-w-[13rem] px-4 py-2">
                                 <a href={p.url} target="_blank" rel="noreferrer" className="text-blue-700 underline dark:text-blue-400">
                                   {p.title ?? shortUrl(p.url)}
@@ -534,10 +570,10 @@ export default async function ClientCitationsPage({
                                   .sort()
                                   .join(", ")}
                               </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                            </>
+                          ),
+                        }))}
+                      />
                     </div>
                     {backing.pages.length > 15 && (
                       <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
@@ -551,19 +587,23 @@ export default async function ClientCitationsPage({
           </section>
 
           <section className="mb-8">
-            <h2 className={sectionTitle}>Most Cited Pages</h2>
-            <div className="mt-3 overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-              <table className="w-full text-sm">
-                <thead className={thead}>
-                  <tr>
-                    <th className="px-4 py-2 font-medium">Page</th>
-                    <th className="px-4 py-2 font-medium">Site</th>
-                    <th className="px-4 py-2 text-right font-medium tabular-nums">Answers</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
-                  {summary.pages.slice(0, 25).map((p) => (
-                    <tr key={p.url} className={p.isOwn ? "bg-blue-50 dark:bg-blue-950/40" : "bg-white dark:bg-zinc-950"}>
+            <h2 className={`${sectionTitle} ${withIcon}`}>
+              <SectionIcon icon={Link} />
+              Most Cited Pages
+            </h2>
+            <div className={`mt-3 ${tableBox(false)}`}>
+              <SortableTable
+                columns={[
+                  { label: "Page", sort: "asc" },
+                  { label: "Site", sort: "asc" },
+                  { label: "Answers", sort: "desc", align: "right" },
+                ]}
+                rows={summary.pages.slice(0, 25).map((p) => ({
+                  key: p.url,
+                  className: p.isOwn ? "bg-blue-50 dark:bg-blue-950/40" : "bg-white dark:bg-zinc-950",
+                  values: [p.title ?? shortUrl(p.url), p.domain, p.answers],
+                  cells: (
+                    <>
                       <td className="px-4 py-2">
                         <a href={p.url} target="_blank" rel="noreferrer" className="text-blue-700 underline dark:text-blue-400">
                           {p.title ?? shortUrl(p.url)}
@@ -575,30 +615,35 @@ export default async function ClientCitationsPage({
                         {p.isOwn && <YouBadge />}
                       </td>
                       <td className="px-4 py-2 text-right tabular-nums">{p.answers}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                    </>
+                  ),
+                }))}
+              />
             </div>
           </section>
 
           <section>
-            <h2 className={sectionTitle}>Citations by Prompt</h2>
+            <h2 className={`${sectionTitle} ${withIcon}`}>
+              <SectionIcon icon={ListOrdered} />
+              Citations by Prompt
+            </h2>
             <InfoNote className="mb-3">
               For each prompt: how many answers cited your site, and the three sites cited most.
             </InfoNote>
-            <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-              <table className="w-full text-sm">
-                <thead className={thead}>
-                  <tr>
-                    <th className="px-4 py-2 font-medium">Prompt</th>
-                    <th className="px-4 py-2 text-right font-medium tabular-nums">Cites You</th>
-                    <th className="px-4 py-2 font-medium">Top Cited Sites</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
-                  {promptRows.map((row) => (
-                    <tr key={row.text} className="bg-white dark:bg-zinc-950">
+            <div className={tableBox(true)}>
+              <SortableTable
+                sticky
+                columns={[
+                  { label: "Prompt", sort: "asc" },
+                  { label: "Cites You", sort: "desc", align: "right" },
+                  { label: "Top Cited Sites" },
+                ]}
+                rows={promptRows.map((row) => ({
+                  key: row.text,
+                  className: "bg-white dark:bg-zinc-950",
+                  values: [row.text, row.summary.answers ? row.summary.answersCitingOwnSite / row.summary.answers : null, null],
+                  cells: (
+                    <>
                       <td className="px-4 py-2 text-zinc-700 dark:text-zinc-300">{row.text}</td>
                       <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums">
                         {row.summary.answersCitingOwnSite} of {row.summary.answers}
@@ -611,10 +656,10 @@ export default async function ClientCitationsPage({
                               .map((s) => s.domain)
                               .join(", ")}
                       </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                    </>
+                  ),
+                }))}
+              />
             </div>
           </section>
         </>
@@ -645,7 +690,10 @@ function AllLocations({
   return (
     <>
       <section className="mb-8">
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">Citations by Location</h2>
+        <h2 className={`mb-3 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500 ${withIcon}`}>
+          <SectionIcon icon={MapPin} />
+          Citations by Location
+        </h2>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
           {views.map((v) => {
             const delta = v.comparison ? v.summary.ownSitePct - v.comparison.ownSitePct : null;
@@ -654,7 +702,10 @@ function AllLocations({
               <div key={v.key} className="min-w-0 space-y-3">
                 <div className={card}>
                   <div className="mb-1 text-base font-semibold text-zinc-900 dark:text-zinc-100">{v.label}</div>
-                  <div className={cardLabel}>Answers Citing Your Site</div>
+                  <div className={`${cardLabel} ${withIcon}`}>
+                    <TileIcon icon={Link} />
+                    Answers Citing Your Site
+                  </div>
                   <div className="mt-1 flex items-baseline gap-3">
                     <div className="text-3xl font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
                       {v.summary.answers ? `${v.summary.ownSitePct.toFixed(1)}%` : "n/a"}
@@ -679,7 +730,6 @@ function AllLocations({
                           <th className="px-2 py-2 font-medium">Rank</th>
                           <th className="px-2 py-2 font-medium">Site</th>
                           <th className="px-2 py-2 text-right font-medium tabular-nums">Share</th>
-                          {v.comparison && <th className="px-2 py-2 text-right font-medium tabular-nums">Change</th>}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
@@ -690,12 +740,12 @@ function AllLocations({
                               {s.domain}
                               {s.isOwn && <YouBadge />}
                             </td>
-                            <td className="px-2 py-2 text-right tabular-nums">{s.sharePct.toFixed(1)}%</td>
-                            {v.comparison && (
-                              <td className="px-2 py-2 text-right tabular-nums">
-                                <Delta value={s.sharePct - (share.get(s.domain) ?? 0)} />
-                              </td>
-                            )}
+                            <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap">
+                              {s.sharePct.toFixed(1)}%
+                              {v.comparison && (
+                                <ChangeChip kind="pp" decimals={1} value={s.sharePct - (share.get(s.domain) ?? 0)} title="Change vs. the comparison period" />
+                              )}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
