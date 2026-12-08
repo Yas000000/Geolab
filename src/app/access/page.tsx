@@ -33,7 +33,7 @@ export default async function AccessPage() {
   const h2 = "mb-1 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500";
 
   return (
-    <div className="min-h-full bg-zinc-50 dark:bg-black">
+    <div className="flex-1 bg-canvas dark:bg-black">
       <div className={`mx-auto ${PAGE_WIDTH} px-4 py-6 sm:px-6 md:py-10`}>
         <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">Access</h1>
         <p className="mb-8 mt-1 text-sm text-zinc-500 dark:text-zinc-400">
@@ -62,7 +62,7 @@ export default async function AccessPage() {
         <section>
           <h2 className={h2}>Client logins</h2>
           <InfoNote className="mb-3">One shared login per client.</InfoNote>
-          <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+          <div className="overflow-x-auto card">
             <table className="w-full text-sm">
               <thead className="bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
                 <tr>

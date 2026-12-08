@@ -79,13 +79,13 @@ export function CompetitorManager({
       )}
 
       {initialCompetitors.length === 0 ? (
-        <div className="mb-4 rounded-lg border border-zinc-200 bg-white px-4 py-10 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+        <div className="mb-4 card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
           {readOnly
             ? "No competitors tracked yet."
             : "No competitors tracked yet — they're detected automatically from run results, or add one manually below."}
         </div>
       ) : (
-        <div className="mb-4 overflow-x-auto rounded-lg border border-zinc-200 xl:overflow-visible dark:border-zinc-800">
+        <div className="mb-4 overflow-x-auto card xl:overflow-visible [&>table>thead>tr>th:first-child]:rounded-tl-xl [&>table>thead>tr>th:last-child]:rounded-tr-xl">
           <table className="w-full text-sm">
             <thead className="bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
               <tr>

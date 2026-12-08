@@ -5,6 +5,10 @@ import { LocalDay, RestoreButton } from "@/components/client-lifecycle";
 import { requireTeamPage } from "@/lib/viewer";
 import { PAGE_WIDTH } from "@/lib/page-width";
 import { InfoNote } from "@/components/info-note";
+import type { Metadata } from "next";
+
+// The browser tab's title.
+export const metadata: Metadata = { title: "Clients · GEO Reporting Portal" };
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +31,7 @@ export default async function ClientsPage() {
     .sort((a, b) => (b.archivedAt?.getTime() ?? 0) - (a.archivedAt?.getTime() ?? 0));
 
   return (
-    <div className="min-h-full bg-zinc-50 dark:bg-black">
+    <div className="flex-1 bg-canvas dark:bg-black">
       <div className={`mx-auto ${PAGE_WIDTH} px-4 py-6 sm:px-6 md:py-10`}>
         <header className="mb-8 flex items-start justify-between">
           <div>
@@ -53,13 +57,13 @@ export default async function ClientsPage() {
         </header>
 
         {clients.length === 0 ? (
-          <div className="rounded-lg border border-zinc-200 bg-white px-4 py-10 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+          <div className="card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
             {archived.length > 0
               ? "No active clients. Archived clients are listed below."
               : "No clients yet — run the pipeline for a brand and it'll show up here."}
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+          <div className="overflow-x-auto card">
             <table className="w-full text-sm">
               <thead className="bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
                 <tr>
@@ -127,7 +131,7 @@ export default async function ClientsPage() {
               Archived clients keep all their data but don&apos;t run on a schedule. Open one to view its history, or
               restore it here.
             </InfoNote>
-            <ul className="mt-3 divide-y divide-zinc-100 overflow-hidden rounded-lg border border-zinc-200 dark:divide-zinc-900 dark:border-zinc-800">
+            <ul className="mt-3 divide-y divide-zinc-100 overflow-hidden card dark:divide-zinc-900">
               {archived.map((client) => (
                 <li
                   key={client.id}

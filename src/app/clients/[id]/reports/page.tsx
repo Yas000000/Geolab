@@ -8,6 +8,10 @@ import { requireTab } from "@/lib/viewer";
 import { ClientHeadline } from "@/components/client-headline";
 import { SectionIcon, withIcon } from "@/components/ui-icons";
 import { Archive, FilePlus } from "lucide-react";
+import type { Metadata } from "next";
+
+// The browser tab's title (the client layout puts the client name before it).
+export const metadata: Metadata = { title: "Reports" };
 
 export const dynamic = "force-dynamic";
 
@@ -82,7 +86,7 @@ export default async function ClientReportsPage({
           <SectionIcon icon={FilePlus} />
           Generate a Report
         </h2>
-          <div className="rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">{form}</div>
+          <div className="card px-4 py-4">{form}</div>
         </section>
       )}
 
@@ -92,11 +96,11 @@ export default async function ClientReportsPage({
           Saved Reports
         </h2>
         {client.monthlyReports.length === 0 ? (
-          <div className="rounded-lg border border-zinc-200 bg-white px-4 py-10 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+          <div className="card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
             No reports yet.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+          <div className="overflow-x-auto card">
             <table className="w-full text-sm">
               <thead className="bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
                 <tr>

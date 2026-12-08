@@ -1,12 +1,14 @@
 "use client";
 
 import { useSearchParams, usePathname } from "next/navigation";
+import { MapPin } from "lucide-react";
+import { MenuSelect } from "@/components/menu-select";
 
 /**
- * The Location dropdown for clients tracked in several places (MacuMira:
- * Canada, Australia, New Zealand): "All locations" (the default) shows each
- * one side by side; picking one shows the page for that location alone. The
- * choice is the `location` URL param, which the tab links carry (client-nav.tsx).
+ * The Location menu for clients tracked in several places (MacuMira: Canada, Australia, New
+ * Zealand): "All locations" (the default) shows each one side by side; picking one shows the
+ * page for that location alone. The choice is the `location` URL param, which the tab links
+ * carry (client-nav.tsx).
  */
 export function LocationFilter({ locations }: { locations: { key: string; label: string }[] }) {
   const pathname = usePathname();
@@ -23,18 +25,13 @@ export function LocationFilter({ locations }: { locations: { key: string; label:
   }
 
   return (
-    <select
+    <MenuSelect
+      ariaLabel="Location"
       value={current}
-      onChange={(e) => handleChange(e.target.value)}
-      aria-label="Location"
-      className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-700 focus:border-zinc-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300"
-    >
-      <option value="">All locations</option>
-      {locations.map((l) => (
-        <option key={l.key} value={l.key}>
-          {l.label}
-        </option>
-      ))}
-    </select>
+      onSelect={handleChange}
+      align="right"
+      icon={<MapPin aria-hidden="true" className="h-4 w-4 flex-none text-zinc-400" />}
+      options={[{ value: "", label: "All locations" }, ...locations.map((l) => ({ value: l.key, label: l.label }))]}
+    />
   );
 }

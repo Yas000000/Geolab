@@ -7,6 +7,10 @@ import { LINKING_SHEET_URL, LINKING_TAB, sheetSummary } from "@/lib/linking-orde
 import { LinkingOrderFill } from "@/components/linking-order-fill";
 import { SectionIcon, withIcon } from "@/components/ui-icons";
 import { Rows3 } from "lucide-react";
+import type { Metadata } from "next";
+
+// The browser tab's title.
+export const metadata: Metadata = { title: "Linking Order · GEO Reporting Portal" };
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +35,7 @@ export default async function LinkingOrderPage() {
   }
 
   return (
-    <div className="min-h-full bg-zinc-50 dark:bg-black">
+    <div className="flex-1 bg-canvas dark:bg-black">
       <div className={`mx-auto ${PAGE_WIDTH} px-4 py-6 sm:px-6 md:py-10`}>
         <header className="mb-6">
           <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">Linking Order</h1>
@@ -61,7 +65,7 @@ export default async function LinkingOrderPage() {
         </InfoNote>
 
         {!ready ? (
-          <div className="rounded-lg border border-zinc-200 bg-white px-4 py-6 text-sm text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+          <div className="card px-4 py-6 text-sm text-zinc-600 dark:text-zinc-400">
             {!sheetsConfigured() && "The Google Sheets service account key (GOOGLE_SERVICE_ACCOUNT_KEY) isn't set. "}
             {!mozConfigured() && "The Moz API keys (MOZ_ACCESS_ID, MOZ_SECRET_KEY) aren't set."}
           </div>
@@ -83,7 +87,7 @@ export default async function LinkingOrderPage() {
                   those two cells blank, then reload this page.
                 </p>
               ) : (
-                <div className="mt-3 overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+                <div className="mt-3 overflow-x-auto card">
                   <table className="w-full text-sm">
                     <thead className={thead}>
                       <tr>

@@ -27,7 +27,7 @@ export default async function ClientAccessPage({ params }: PageProps<"/access/cl
   if (!client) notFound();
 
   return (
-    <div className="min-h-full bg-zinc-50 dark:bg-black">
+    <div className="flex-1 bg-canvas dark:bg-black">
       <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 md:py-10">
         <Link href="/access" className="text-xs text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200">
           ← Access
@@ -38,7 +38,7 @@ export default async function ClientAccessPage({ params }: PageProps<"/access/cl
             ? "Change what this client's login can see, reset its password or turn it off."
             : `Set up the login ${client.name} uses to see their own reports in the portal.`}
         </p>
-        <section className="rounded-lg border border-zinc-200 bg-white px-4 py-5 dark:border-zinc-800 dark:bg-zinc-950">
+        <section className="card px-4 py-5">
           <ClientAccessEditor
             client={{ id: client.id, name: client.name, archived: Boolean(client.archivedAt) }}
             login={

@@ -149,7 +149,7 @@ export function LinkingOrderFill({ sheetUrl }: { sheetUrl: string }) {
               : " Nothing has been written yet. Replace swaps a row for its next best page (or its next anchor, when the Target URL was already in the sheet)."}
           </p>
           {proposals.length > 0 && (
-            <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+            <div className="overflow-x-auto card">
               <table className="w-full text-sm">
                 <thead className={thead}>
                   <tr>

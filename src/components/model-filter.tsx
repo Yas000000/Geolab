@@ -1,13 +1,20 @@
 "use client";
 
 import { useSearchParams, usePathname } from "next/navigation";
+import { PlatformLogo } from "@/components/platform-logos";
 
+/**
+ * The AI platform buttons (the user's request, 2026-12-08, item 3: buttons with the platforms'
+ * logos in place of the "All Models" dropdown): All, then each platform the page has answers
+ * from. On a phone the buttons show the logos only. The choice is the `model` URL param.
+ */
 export function ModelFilter({ platforms }: { platforms: { key: string; label: string }[] }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const current = searchParams.get("model") ?? "";
 
   function handleChange(value: string) {
+    if (value === current) return;
     const params = new URLSearchParams(searchParams.toString());
     if (value) params.set("model", value);
     else params.delete("model");
@@ -16,21 +23,36 @@ export function ModelFilter({ platforms }: { platforms: { key: string; label: st
     // silently fail to commit on this route (the RSC fetch starts, then gets
     // aborted with "destination stream closed early" and the URL reverts) --
     // see the same fix + explanation in date-range-picker.tsx.
-    window.location.href = qs ? `${pathname}?${qs}` : pathname;
+    window.location.assign(qs ? `${pathname}?${qs}` : pathname);
   }
 
+  const buttons = [{ key: "", label: "All" }, ...platforms];
   return (
-    <select
-      value={current}
-      onChange={(e) => handleChange(e.target.value)}
-      className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-700 focus:border-zinc-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300"
+    <div
+      role="group"
+      aria-label="AI platform"
+      className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-zinc-200 bg-white p-0.5 shadow-card dark:border-zinc-800 dark:bg-zinc-950"
     >
-      <option value="">All Models</option>
-      {platforms.map((p) => (
-        <option key={p.key} value={p.key}>
-          {p.label}
-        </option>
-      ))}
-    </select>
+      {buttons.map((b) => {
+        const on = b.key === current;
+        return (
+          <button
+            key={b.key || "all"}
+            type="button"
+            aria-pressed={on}
+            title={b.key ? `${b.label} only` : "All platforms"}
+            onClick={() => handleChange(b.key)}
+            className={`inline-flex flex-none items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20 ${
+              on
+                ? "bg-zinc-900 text-white shadow-sm dark:bg-zinc-100 dark:text-zinc-900"
+                : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-100"
+            }`}
+          >
+            {b.key && <PlatformLogo platform={b.key} />}
+            <span className={b.key ? "sr-only sm:not-sr-only" : ""}>{b.label}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }

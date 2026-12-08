@@ -6,6 +6,10 @@ import { ClientHeadline } from "@/components/client-headline";
 import { InfoNote } from "@/components/info-note";
 import { SectionIcon, withIcon } from "@/components/ui-icons";
 import { Users } from "lucide-react";
+import type { Metadata } from "next";
+
+// The browser tab's title (the client layout puts the client name before it).
+export const metadata: Metadata = { title: "Competitors" };
 
 export const dynamic = "force-dynamic";
 

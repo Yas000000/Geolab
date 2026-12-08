@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { DateRangePicker } from "@/components/date-range-picker";
-import { SessionCountSparkline, type SessionCountPoint } from "@/components/session-count-sparkline";
+import { SessionBars, type SessionDay } from "@/components/session-bars";
 import {
   formatDisplayDate,
   geoAllTimeRange,
@@ -16,6 +16,10 @@ import { ClientHeadline } from "@/components/client-headline";
 import { SectionIcon, TileIcon, withIcon } from "@/components/ui-icons";
 import { Activity, BadgeCheck, Bot, CircleQuestionMark, ExternalLink, MousePointer2, MousePointerClick, Sparkles, Target, type LucideIcon } from "lucide-react";
 import { InfoNote } from "@/components/info-note";
+import type { Metadata } from "next";
+
+// The browser tab's title (the client layout puts the client name before it).
+export const metadata: Metadata = { title: "GEO Traffic" };
 
 export const dynamic = "force-dynamic";
 
@@ -57,10 +61,6 @@ function inDateWindow(date: Date, range: DateRange | null): boolean {
   if (!range) return true;
   const endExclusive = new Date(range.end.getFullYear(), range.end.getMonth(), range.end.getDate() + 1);
   return date.getTime() >= range.start.getTime() && date.getTime() < endExclusive.getTime();
-}
-
-function dateLabel(d: Date) {
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
 function wholeSite(client: ClientData, range: DateRange | null): TrafficView {
@@ -158,7 +158,7 @@ const fmtPct = (v: number | null) => (v == null ? "n/a" : v > 0 && v < 0.05 ? "<
 
 const sectionTitle = "text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500";
 const emptyBox =
-  "rounded-lg border border-zinc-200 bg-white px-4 py-6 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400";
+  "card px-4 py-6 text-center text-sm text-zinc-500 dark:text-zinc-400";
 
 export default async function ClientTrafficPage({
   params,
@@ -276,7 +276,7 @@ export default async function ClientTrafficPage({
       <ClientHeadline clientId={id} location={typeof sp.location === "string" ? sp.location : ""} />
 
       {noSiteData ? (
-        <div className="rounded-lg border border-zinc-200 bg-white px-4 py-10 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+        <div className="card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
           {notConnected}
         </div>
       ) : (
@@ -294,7 +294,7 @@ function Change({ cur, prev, approx }: { cur: number; prev: number | null | unde
   if (prev == null) return null;
   const d = cur - prev;
   const tone =
-    d > 0 ? "text-emerald-600 dark:text-emerald-400" : d < 0 ? "text-red-600 dark:text-red-400" : "text-zinc-400 dark:text-zinc-500";
+    d > 0 ? "text-emerald-600 dark:text-emerald-400" : d < 0 ? "text-rose-600 dark:text-rose-400" : "text-zinc-400 dark:text-zinc-500";
   const pct = prev > 0 && d !== 0 ? ` (${d > 0 ? "+" : "−"}${Math.abs((d / prev) * 100).toFixed(1)}%)` : "";
   return (
     <div className="mt-0.5 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
@@ -310,8 +310,10 @@ function Change({ cur, prev, approx }: { cur: number; prev: number | null | unde
 /** The AI Platform Traffic section (the whole site, every country), then AI Conversions when switched on. */
 function TrafficSections({ view, prev: p, showConversions }: { view: TrafficView; prev: Totals | null; showConversions: boolean }) {
   const t = totals(view);
-  const sparklineForAi = (field: AiField): SessionCountPoint[] =>
-    view.map((s) => ({ key: s.id, dateLabel: dateLabel(s.date), value: s[field] ?? 0 }));
+  // Bars per day, or per week once the range is longer than about six weeks (2026-12-08: the daily
+  // lines were spiky noise over a long range).
+  const bucket: "day" | "week" = view.length > 45 ? "week" : "day";
+  const barsFor = (field: AiField): SessionDay[] => view.map((s) => ({ day: s.date.toISOString().slice(0, 10), value: s[field] ?? 0 }));
 
   return (
     <>
@@ -334,21 +336,21 @@ function TrafficSections({ view, prev: p, showConversions }: { view: TrafficView
               description="Visits Google Analytics puts in its own AI Assistant channel: people clicking a link in an AI chat assistant such as ChatGPT or Gemini."
               value={t.aiAssistant.toLocaleString()}
               change={<Change cur={t.aiAssistant} prev={p?.aiAssistant} />}
-              chart={<SessionCountSparkline points={sparklineForAi("aiAssistantSessions")} height={150} />}
+              chart={<SessionBars days={barsFor("aiAssistantSessions")} bucket={bucket} height={150} />}
             />
             <AiCard
               label="Referral (AI)"
               description="Visits Google Analytics files as referrals from an AI platform its AI Assistant channel doesn't recognize, such as Perplexity."
               value={t.referralAi.toLocaleString()}
               change={<Change cur={t.referralAi} prev={p?.referralAi} />}
-              chart={<SessionCountSparkline points={sparklineForAi("referralAiSessions")} color="#7c3aed" height={150} />}
+              chart={<SessionBars days={barsFor("referralAiSessions")} bucket={bucket} color="#7c3aed" height={150} />}
             />
             <AiCard
               label="Unassigned (AI)"
               description="Visits Google Analytics couldn't place in any channel, but whose tracking tags name an AI platform."
               value={t.unassignedAi.toLocaleString()}
               change={<Change cur={t.unassignedAi} prev={p?.unassignedAi} />}
-              chart={<SessionCountSparkline points={sparklineForAi("unassignedAiSessions")} color="#d97706" height={150} />}
+              chart={<SessionBars days={barsFor("unassignedAiSessions")} bucket={bucket} color="#d97706" height={150} />}
             />
             <AiCard
               estimated
@@ -356,8 +358,8 @@ function TrafficSections({ view, prev: p, showConversions }: { view: TrafficView
               description="Visits that arrive with no record of where they came from. AI apps often open links this way, so some of these came from AI but can't be measured. Research puts 21% to 47% of Direct visits as AI-referred; the figure shown uses the middle of that range and is an estimate, not a measurement."
               value={`~${t.directAiEstimate.mid.toLocaleString()}`}
               change={<Change cur={t.directAiEstimate.mid} prev={p?.directAiEstimate.mid} approx />}
-              note={`${t.directAiEstimate.low.toLocaleString()} to ${t.directAiEstimate.high.toLocaleString()} of ${t.direct.toLocaleString()} Direct visits. The chart shows all Direct visits per day.`}
-              chart={<SessionCountSparkline points={sparklineForAi("directSessions")} color="#71717a" height={150} />}
+              note={`${t.directAiEstimate.low.toLocaleString()} to ${t.directAiEstimate.high.toLocaleString()} of ${t.direct.toLocaleString()} Direct visits. The chart shows all Direct visits per ${bucket}.`}
+              chart={<SessionBars days={barsFor("directSessions")} bucket={bucket} color="#71717a" height={150} />}
             />
           </div>
         )}
@@ -477,7 +479,7 @@ function ChangePts({ cur, prev }: { cur: number | null; prev: number | null }) {
   if (cur == null || prev == null) return null;
   const d = Math.round((cur - prev) * 10) / 10;
   const tone =
-    d > 0 ? "text-emerald-600 dark:text-emerald-400" : d < 0 ? "text-red-600 dark:text-red-400" : "text-zinc-400 dark:text-zinc-500";
+    d > 0 ? "text-emerald-600 dark:text-emerald-400" : d < 0 ? "text-rose-600 dark:text-rose-400" : "text-zinc-400 dark:text-zinc-500";
   return (
     <div className="mt-0.5 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
       was {prev.toFixed(1)}%{" "}
@@ -514,7 +516,7 @@ function ConversionCard({
   estimated?: boolean; // includes the Direct estimate: the same "estimated" tag as the Direct box
 }) {
   return (
-    <div className="min-w-0 rounded-lg border border-zinc-200 bg-white px-5 py-4 dark:border-zinc-800 dark:bg-zinc-950">
+    <div className="min-w-0 card px-5 py-4">
       <div className="flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-300">
         {BOX_ICON[label] && <TileIcon icon={BOX_ICON[label]} />}
         {label}
@@ -555,7 +557,7 @@ function AiCard({
       className={
         estimated
           ? "min-w-0 rounded-lg border border-dashed border-zinc-300 bg-zinc-50 px-5 py-4 dark:border-zinc-700 dark:bg-zinc-900/40"
-          : "min-w-0 rounded-lg border border-zinc-200 bg-white px-5 py-4 dark:border-zinc-800 dark:bg-zinc-950"
+          : "min-w-0 card px-5 py-4"
       }
     >
       <div className="flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-300">

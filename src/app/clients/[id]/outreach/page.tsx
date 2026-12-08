@@ -11,6 +11,10 @@ import { ClientHeadline } from "@/components/client-headline";
 import { SectionIcon, withIcon } from "@/components/ui-icons";
 import { FileText, Globe, ListChecks, ListOrdered, Route, Send } from "lucide-react";
 import { InfoNote } from "@/components/info-note";
+import type { Metadata } from "next";
+
+// The browser tab's title (the client layout puts the client name before it).
+export const metadata: Metadata = { title: "Outreach Plan" };
 
 export const dynamic = "force-dynamic";
 
@@ -213,7 +217,7 @@ function SiteCard({ s, num, brand, total, isTeam }: { s: Site; num: number; bran
   const top = s.page_check;
   const indexed = (p: PageCheck) => (p.status === "indexed" ? ", per Google's copy of the page" : "");
   return (
-    <div className="rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">
+    <div className="card px-4 py-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-950 text-xs font-semibold text-white dark:bg-zinc-50 dark:text-zinc-950">
           {num}
@@ -393,7 +397,7 @@ export default async function OutreachPage({
 
   const sectionTitle = "mb-1 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500";
   const thead = "bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400";
-  const tableWrap = "overflow-x-auto rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950";
+  const tableWrap = "overflow-x-auto card";
 
   const sitesByDomain = new Map(plan?.sites.map((s) => [s.domain, s]) ?? []);
   const leversByKey = new Map(plan?.levers.map((l) => [l.lever, l]) ?? []);
@@ -430,7 +434,7 @@ export default async function OutreachPage({
 
       {/* A client login sees when the plan was built, but no build costs or buttons. */}
       {!isTeam && (
-        <section className="mb-8 rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">
+        <section className="mb-8 card px-4 py-4">
           <h2 className={`${sectionTitle} ${withIcon}`}>
                 <SectionIcon icon={Send} />
                 Outreach Plan
@@ -444,7 +448,7 @@ export default async function OutreachPage({
       )}
 
       {isTeam && (
-      <section className="mb-8 rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">
+      <section className="mb-8 card px-4 py-4">
         <h2 className={`${sectionTitle} ${withIcon}`}>
                 <SectionIcon icon={Send} />
                 Outreach Plan
@@ -516,7 +520,7 @@ export default async function OutreachPage({
               </h2>
             <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {plan.groups.map((g) => (
-                <div key={g.key} className="rounded-lg border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
+                <div key={g.key} className="card px-4 py-3">
                   <div className="text-sm font-medium text-zinc-950 dark:text-zinc-50">{g.label}</div>
                   <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                     {g.domains.length} site{g.domains.length !== 1 ? "s" : ""}, cited on {g.prompt_count} of {total} prompts

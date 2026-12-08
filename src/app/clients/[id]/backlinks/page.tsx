@@ -12,6 +12,10 @@ import { tableBox } from "@/components/table-box";
 import { LocationTabs } from "@/components/location-tabs";
 import { SectionIcon, withIcon } from "@/components/ui-icons";
 import { Target } from "lucide-react";
+import type { Metadata } from "next";
+
+// The browser tab's title (the client layout puts the client name before it).
+export const metadata: Metadata = { title: "Backlink Targets" };
 
 export const dynamic = "force-dynamic";
 
@@ -98,7 +102,7 @@ export default async function BacklinkTargetsPage({
           <section key={v.key}>
             {v.label && views.length === 1 && <h3 className="mb-2 text-base font-semibold text-zinc-900 dark:text-zinc-100">{v.label}</h3>}
             {!v.crawl ? (
-              <div className="rounded-lg border border-zinc-200 bg-white px-4 py-10 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+              <div className="card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
                 No Live Search crawl with citations yet. Citations only come from Live Search; run one from{" "}
                 <a href={`/clients/${id}/settings`} className="underline">
                   Settings

@@ -67,7 +67,7 @@ export function CrawlCheckPanel({
               ? `All three AI platforms reached ${url}.`
               : `${blocked.map((r) => r.label).join(" and ")} could not confirm access to ${url}. Check the details below before assuming a block: an API error or quota limit also shows here.`}
           </div>
-          <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+          <div className="overflow-x-auto card">
             <table className="w-full text-sm">
               <thead className="bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
                 <tr>

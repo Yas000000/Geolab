@@ -5,7 +5,7 @@
 @custom-variant dark (@media screen and (prefers-color-scheme: dark));
 
 :root {
-  --background: #ffffff;
+  --background: #f6f6f7; /* the canvas behind every page (--color-canvas) */
   --foreground: #171717;
 }
 
@@ -17,15 +17,103 @@
 }
 
 /* Interdependence red (the GEO proposal's and the logo file's), used only by the top bar
-   (account-bar.tsx, with the wordmark) and the active tab in the left menu (client-nav.tsx).
-   The rest of the portal's 2026-11-23 branding was rolled back at the user's request. */
+   (account-bar.tsx, with the wordmark), the active tab in the left menu (client-nav.tsx) and
+   the thin line along the top of "Where you stand" (client-headline.tsx).
+   The rest of the portal's 2026-11-23 branding was rolled back at the user's request.
+
+   Look and feel (the user's request, 2026-12-08, items 1 to 6 of "make it look like a million
+   dollar portal"): one light-gray canvas behind every page, white cards with a soft shadow and
+   12px corners (the `card` utility below), a higher shadow for the card that matters most on a
+   page (`card-raised`), and `pop` for menus and hover boxes. Shadows are for screens only, so
+   printing stays flat, and dark mode keeps its borders without shadows. */
 @theme {
   --color-brand: #ec1912;
+  --color-canvas: #f6f6f7;
+  --shadow-card: 0 1px 2px 0 rgb(24 24 27 / 0.04), 0 1px 3px 0 rgb(24 24 27 / 0.06);
+  --shadow-raised: 0 1px 2px 0 rgb(24 24 27 / 0.05), 0 10px 28px -8px rgb(24 24 27 / 0.14);
+  --shadow-pop: 0 4px 8px -2px rgb(24 24 27 / 0.06), 0 16px 36px -6px rgb(24 24 27 / 0.18);
+}
+
+@utility card {
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-zinc-200);
+  background-color: var(--color-white);
+  box-shadow: var(--shadow-card);
+  @media screen and (prefers-color-scheme: dark) {
+    border-color: var(--color-zinc-800);
+    background-color: var(--color-zinc-950);
+    box-shadow: none;
+  }
+  @media print {
+    box-shadow: none;
+  }
+}
+
+@utility card-raised {
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-zinc-200);
+  background-color: var(--color-white);
+  box-shadow: var(--shadow-raised);
+  @media screen and (prefers-color-scheme: dark) {
+    border-color: var(--color-zinc-800);
+    background-color: var(--color-zinc-950);
+    box-shadow: none;
+  }
+  @media print {
+    box-shadow: none;
+  }
+}
+
+/* Loading placeholders (the loading.tsx files): a soft sweep across gray blocks, still for
+   anyone whose computer is set to reduce motion. */
+@utility skeleton {
+  border-radius: var(--radius-md);
+  background-color: var(--color-zinc-200);
+  background-image: linear-gradient(90deg, transparent 0, rgb(255 255 255 / 0.55) 50%, transparent 100%);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: skeleton-sweep 1.4s ease-in-out infinite;
+  @media screen and (prefers-color-scheme: dark) {
+    background-color: var(--color-zinc-800);
+    background-image: linear-gradient(90deg, transparent 0, rgb(255 255 255 / 0.06) 50%, transparent 100%);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* Menus open with a short fade and drop (menu-select.tsx); none when motion is reduced. */
+@utility pop-in {
+  animation: pop-in 120ms ease-out;
+  transform-origin: top;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes skeleton-sweep {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
 }
 
 @media screen and (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
+    --background: #000000;
     --foreground: #ededed;
   }
 }
@@ -34,4 +122,22 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+}
+
+@media print {
+  body {
+    background: #ffffff;
+  }
+}
+
+/* The form dropdowns left as the browser's own (Settings, Add Client, report forms): a drawn
+   chevron instead of the system arrow, so they match the portal's menus. Unlayered on purpose,
+   so the room for the chevron beats a utility's padding. */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  background-size: 1rem 1rem;
+  padding-right: 2.25rem;
 }

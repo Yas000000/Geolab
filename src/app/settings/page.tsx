@@ -1,6 +1,10 @@
 import { prisma } from "@/lib/prisma";
 import { GOOGLE_CONNECTION_ID } from "@/lib/google-oauth";
 import { requireTeamPage } from "@/lib/viewer";
+import type { Metadata } from "next";
+
+// The browser tab's title.
+export const metadata: Metadata = { title: "Settings · GEO Reporting Portal" };
 
 export const dynamic = "force-dynamic";
 
@@ -25,11 +29,11 @@ export default async function SettingsPage() {
   const needsReconnect = !connection || !!connection.lastError || stale;
 
   return (
-    <div className="min-h-full bg-zinc-50 dark:bg-black">
+    <div className="flex-1 bg-canvas dark:bg-black">
       <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6 md:py-10">
         <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">Settings</h1>
 
-        <div className="mt-6 rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="mt-6 card px-4 py-4">
           <div className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
             Google Analytics &amp; Search Console
           </div>

@@ -10,7 +10,7 @@ export default async function AccountPage() {
   const viewer = await requireTeamPage();
 
   return (
-    <div className="min-h-full bg-zinc-50 dark:bg-black">
+    <div className="flex-1 bg-canvas dark:bg-black">
       <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 md:py-10">
         <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">Your account</h1>
         <p className="mb-6 mt-1 text-sm text-zinc-500 dark:text-zinc-400">
@@ -21,7 +21,7 @@ export default async function AccountPage() {
             You signed in with a password someone else generated. Choose your own to continue.
           </div>
         )}
-        <section className="rounded-lg border border-zinc-200 bg-white px-4 py-5 dark:border-zinc-800 dark:bg-zinc-950">
+        <section className="card px-4 py-5">
           <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500">
             {viewer.mustChangePassword ? "Choose your password" : "Change password"}
           </h2>

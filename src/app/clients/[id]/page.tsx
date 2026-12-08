@@ -18,7 +18,7 @@ export default async function ClientRedirectPage({
   if (first) redirect(`/clients/${id}/${first}`);
 
   return (
-    <div className="rounded-lg border border-zinc-200 bg-white px-4 py-10 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+    <div className="card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
       Nothing has been shared with this login yet. Please check back soon, or contact your account team.
     </div>
   );

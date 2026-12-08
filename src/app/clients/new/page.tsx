@@ -132,7 +132,7 @@ export default function NewClientPage() {
   }
 
   return (
-    <div className="min-h-full bg-zinc-50 dark:bg-black">
+    <div className="flex-1 bg-canvas dark:bg-black">
       <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6 md:py-10">
         <Link
           href="/clients"

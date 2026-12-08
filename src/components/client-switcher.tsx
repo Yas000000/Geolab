@@ -1,10 +1,14 @@
 "use client";
 
+import { MenuSelect } from "@/components/menu-select";
+import { SiteIcon } from "@/components/site-icon";
+
+/** The team's client picker above every client page: each client's site icon, with a search box. */
 export function ClientSwitcher({
   clients,
   currentId,
 }: {
-  clients: { id: string; name: string }[];
+  clients: { id: string; name: string; site: string | null }[];
   currentId: string;
 }) {
   function handleChange(id: string) {
@@ -17,21 +21,22 @@ export function ClientSwitcher({
   }
 
   return (
-    <label className="flex min-w-0 items-center gap-2">
-      <span className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
-        Client
-      </span>
-      <select
+    <div className="flex min-w-0 items-center gap-2">
+      <span className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Client</span>
+      <MenuSelect
+        ariaLabel="Client"
+        searchable
+        searchPlaceholder="Find a client"
         value={currentId}
-        onChange={(e) => handleChange(e.target.value)}
-        className="min-w-0 max-w-full rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-900 focus:border-zinc-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-      >
-        {clients.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-          </option>
-        ))}
-      </select>
-    </label>
+        onSelect={handleChange}
+        triggerClassName="min-w-[13rem]"
+        options={clients.map((c) => ({
+          value: c.id,
+          label: c.name,
+          sublabel: c.site ?? undefined,
+          icon: <SiteIcon clientId={c.id} name={c.name} />,
+        }))}
+      />
+    </div>
   );
 }

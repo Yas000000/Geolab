@@ -1,4 +1,4 @@
-import { ChartPie, Eye, Hash, Link, Medal, type LucideIcon } from "lucide-react";
+import { ChartPie, Eye, Hash, Link, Medal, Trophy, type LucideIcon } from "lucide-react";
 import { clientHeadline, type HeadlineGroup, type HeadlineMetric, type HeadlineMetricKey } from "@/lib/client-headline";
 import { TileIcon, withIcon } from "@/components/ui-icons";
 
@@ -6,6 +6,11 @@ import { TileIcon, withIcon } from "@/components/ui-icons";
 // has the figures and their rules). One location (or a client without locations): a sentence
 // and five tiles. All locations: a row per location, never blended. Client-facing copy, house
 // style: no em dashes, no Oxford commas.
+// The page's hero since 2026-12-08 (the user's request, item 2): a raised card with a thin brand
+// red line along its top, the rank as a badge, big numbers and each change as a colored chip
+// (rose for a drop, never the brand red). No trend lines in the tiles on purpose: most clients
+// have two or three Live Searches, and the start is a benchmark measured differently, so a line
+// would mostly show the swing between runs.
 
 const METRICS: { key: HeadlineMetricKey; label: string; icon: LucideIcon }[] = [
   { key: "visibility", label: "Visibility", icon: Eye },
@@ -27,7 +32,7 @@ const andList = (xs: string[]) => xs.reduce((acc, x, i) => (i === 0 ? x : `${acc
 function standingSentence(g: HeadlineGroup, short = false): React.ReactNode {
   const where = g.label ? `in ${g.label}` : "in AI answers";
   const { rank, above, below, top } = g.standing;
-  const strong = (s: string) => <strong className="font-semibold text-zinc-950 dark:text-zinc-50">{s}</strong>;
+  const strong = (s: string) => <RankBadge text={s} top={rank != null && rank <= 3} small={short} />;
   if (rank == null) {
     return (
       <>
@@ -47,21 +52,46 @@ function standingSentence(g: HeadlineGroup, short = false): React.ReactNode {
   );
 }
 
-/** The change since the start: "+2.3 pts since start", "Up 0.4 since start"; green better, red worse. */
+/** The client's rank in the sentence, as a badge ("#1"), with a trophy when it's in the top 3. */
+function RankBadge({ text, top, small }: { text: string; top: boolean; small?: boolean }) {
+  return (
+    <strong
+      className={`inline-flex items-center gap-1 rounded-full bg-zinc-900 align-[0.08em] font-semibold tabular-nums text-white dark:bg-zinc-100 dark:text-zinc-900 ${
+        small ? "px-1.5 py-px text-[11px] leading-4" : "px-2.5 py-0.5 text-sm leading-5"
+      }`}
+    >
+      {top && <Trophy aria-hidden="true" className={small ? "h-2.5 w-2.5" : "h-3.5 w-3.5"} strokeWidth={2.5} />}
+      {text}
+    </strong>
+  );
+}
+
+/**
+ * The change since the start as a colored chip, then "since start": "▲ 2.3 pts", "▲ 0.4" for
+ * average position (places, up is better). Green better, rose worse, gray no change.
+ */
 function Change({ metric, label, missing }: { metric: { key: HeadlineMetricKey; m: HeadlineMetric }; label: string; missing: string }) {
   const v = metric.m.sinceStart;
   if (v == null) return <div className="text-xs text-zinc-400 dark:text-zinc-500">{missing}</div>;
   const isPosition = metric.key === "position";
   const flat = Math.abs(v) < 0.05;
-  const tone = flat ? "text-zinc-500 dark:text-zinc-400" : v > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400";
-  const text = flat
-    ? "No change"
+  const tone = flat
+    ? "bg-zinc-100 text-zinc-600 ring-zinc-500/15 dark:bg-zinc-800 dark:text-zinc-300"
+    : v > 0
+      ? "bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-400 dark:ring-emerald-400/20"
+      : "bg-rose-50 text-rose-700 ring-rose-600/20 dark:bg-rose-500/10 dark:text-rose-400 dark:ring-rose-400/20";
+  const n = Math.abs(v).toFixed(1);
+  const text = flat ? "No change" : `${v > 0 ? "▲" : "▼"} ${n}${isPosition ? "" : " pts"}`;
+  const title = flat
+    ? `No change ${label}`
     : isPosition
-      ? `${v > 0 ? "Up" : "Down"} ${Math.abs(v).toFixed(1)}`
-      : `${v > 0 ? "+" : "-"}${Math.abs(v).toFixed(1)} pts`;
+      ? `${v > 0 ? "Up" : "Down"} ${n} places ${label}`
+      : `${v > 0 ? "Up" : "Down"} ${n} percentage points ${label}`;
   return (
-    <div className="text-xs">
-      <span className={`font-medium tabular-nums ${tone}`}>{text}</span>{" "}
+    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
+      <span title={title} className={`inline-flex items-center rounded-full px-2 py-0.5 font-semibold tabular-nums ring-1 ring-inset ${tone}`}>
+        {text}
+      </span>
       <span className="text-zinc-500 dark:text-zinc-400">{label}</span>
     </div>
   );
@@ -73,11 +103,13 @@ function MetricCell({ g, metricKey, size }: { g: HeadlineGroup; metricKey: Headl
   return (
     <>
       <div
-        className={`font-semibold tabular-nums text-zinc-950 dark:text-zinc-50 ${size === "tile" ? "text-2xl" : "text-lg leading-tight"}`}
+        className={`font-semibold tabular-nums tracking-tight text-zinc-950 dark:text-zinc-50 ${
+          size === "tile" ? "text-[2.25rem] leading-none" : "text-2xl leading-tight"
+        }`}
       >
         {value(metricKey, m.now)}
       </div>
-      <div className="mt-1">
+      <div className={size === "tile" ? "mt-2.5" : "mt-1.5"}>
         <Change metric={metric} label="since start" missing={g.start ? "Not measured at start" : "No starting point yet"} />
       </div>
     </>
@@ -128,9 +160,10 @@ export async function ClientHeadline({ clientId, location }: { clientId: string;
   const startFromBenchmark = groups.some((g) => g.start?.fromBenchmark);
 
   return (
-    <section aria-labelledby="where-you-stand" className="mb-8 rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-zinc-100 px-4 py-3 dark:border-zinc-900">
-        <h2 id="where-you-stand" className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+    <section aria-labelledby="where-you-stand" className="card-raised mb-8 overflow-hidden">
+      <div aria-hidden="true" className="h-1 bg-brand" />
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-zinc-100 px-5 py-3.5 dark:border-zinc-900">
+        <h2 id="where-you-stand" className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
           Where you stand
         </h2>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -141,11 +174,11 @@ export async function ClientHeadline({ clientId, location }: { clientId: string;
 
       {single ? (
         <div>
-          <p className="px-4 pt-3 text-sm text-zinc-700 dark:text-zinc-300">{standingSentence(groups[0])}</p>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
+          <p className="px-5 pt-4 text-lg leading-snug text-zinc-800 dark:text-zinc-200">{standingSentence(groups[0])}</p>
+          <div className="grid grid-cols-2 gap-y-2 px-1 pb-3 pt-2 sm:grid-cols-3 lg:grid-cols-5 lg:divide-x lg:divide-zinc-100 dark:lg:divide-zinc-900">
             {METRICS.map((m) => (
               <div key={m.key} className="min-w-0 px-4 py-3">
-                <div className={`mb-1 text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400 ${withIcon}`}>
+                <div className={`mb-2 text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400 ${withIcon}`}>
                   <TileIcon icon={m.icon} />
                   {m.label}
                 </div>
@@ -159,7 +192,7 @@ export async function ClientHeadline({ clientId, location }: { clientId: string;
           <table className="w-full text-sm">
             <thead className="text-left text-xs uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
               <tr>
-                <th className="sticky left-0 z-[1] bg-white px-4 pb-1 pt-3 font-medium dark:bg-zinc-950">Location</th>
+                <th className="sticky left-0 z-[1] bg-white px-5 pb-1 pt-3 font-medium dark:bg-zinc-950">Location</th>
                 {METRICS.map((m) => (
                   <th key={m.key} className="whitespace-nowrap px-3 pb-1 pt-3 font-medium">
                     <span className={withIcon}>
@@ -173,13 +206,13 @@ export async function ClientHeadline({ clientId, location }: { clientId: string;
             <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
               {groups.map((g) => (
                 <tr key={g.key} className="align-top">
-                  <td className="sticky left-0 z-[1] min-w-[11rem] bg-white px-4 py-3 sm:min-w-[13rem] dark:bg-zinc-950">
-                    <div className="font-semibold text-zinc-900 dark:text-zinc-100">{g.label}</div>
-                    <div className="mt-0.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">{standingSentence(g, true)}</div>
+                  <td className="sticky left-0 z-[1] min-w-[11rem] bg-white px-5 py-3.5 sm:min-w-[13rem] dark:bg-zinc-950">
+                    <div className="text-base font-semibold text-zinc-900 dark:text-zinc-100">{g.label}</div>
+                    <div className="mt-1 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">{standingSentence(g, true)}</div>
                     {!sameDay && <div className="mt-0.5 text-xs text-zinc-400 dark:text-zinc-500">Live Search of {day(g.date, true)}</div>}
                   </td>
                   {METRICS.map((m) => (
-                    <td key={m.key} className="whitespace-nowrap px-3 py-3">
+                    <td key={m.key} className="whitespace-nowrap px-3 py-3.5">
                       <MetricCell g={g} metricKey={m.key} size="row" />
                     </td>
                   ))}
@@ -190,7 +223,7 @@ export async function ClientHeadline({ clientId, location }: { clientId: string;
         </div>
       )}
 
-      <div className="border-t border-zinc-100 px-4 py-2.5 dark:border-zinc-900">
+      <div className="border-t border-zinc-100 bg-zinc-50/60 px-5 py-2.5 dark:border-zinc-900 dark:bg-transparent">
         <About located={located} startFromBenchmark={startFromBenchmark} />
       </div>
     </section>

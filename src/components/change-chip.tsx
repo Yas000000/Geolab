@@ -1,7 +1,8 @@
 /**
  * A small colored change beside a value in a table (the user's request, 2026-12-07: changes
  * next to their values, in place of separate Change columns). Green better, red worse, gray no
- * change; nothing when there's nothing to compare. `title` is the hover text saying what was
+ * change (rose, not the brand red, so a drop never reads as branding); nothing when there's nothing
+ * to compare. `title` is the hover text saying what was
  * compared.
  *   pp    percentage points: "+25pp", "-3pp"
  *   rank  places moved: "▲1" up (better), "▼2" down, "±0" same place
@@ -21,7 +22,7 @@ export function ChangeChip({
   // A rank change is whole places, or a tenth for averages; a pp change rounds to `decimals`.
   const shown = Math.abs(value) < (kind === "rank" ? 0.05 : 0.5 * 10 ** -decimals) ? 0 : value;
   const tone =
-    shown > 0 ? "text-emerald-600 dark:text-emerald-400" : shown < 0 ? "text-red-600 dark:text-red-400" : "text-zinc-400 dark:text-zinc-500";
+    shown > 0 ? "text-emerald-600 dark:text-emerald-400" : shown < 0 ? "text-rose-600 dark:text-rose-400" : "text-zinc-400 dark:text-zinc-500";
   const n = Math.abs(shown);
   const num = kind === "rank" ? (Number.isInteger(n) ? String(n) : n.toFixed(1)) : n.toFixed(decimals);
   const text =

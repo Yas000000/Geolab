@@ -1,5 +1,7 @@
 "use client";
 
+import { CalendarDays, ChevronDown } from "lucide-react";
+import { TRIGGER } from "@/components/menu-select";
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
@@ -315,10 +317,12 @@ export function DateRangePicker({ allTimeRange }: { allTimeRange?: DateRange | n
       <button
         type="button"
         onClick={togglePopover}
-        className="flex items-center gap-2 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-700 focus:border-zinc-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300"
+        aria-expanded={open}
+        className={TRIGGER}
       >
+        <CalendarDays aria-hidden="true" className="h-4 w-4 flex-none text-zinc-400" />
         {triggerLabel}
-        <span className="text-zinc-400">▾</span>
+        <ChevronDown aria-hidden="true" className={`h-4 w-4 flex-none text-zinc-400 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {(appliedPrimaryRange || resolvedCompareRange) && (
         <div className="mt-1 whitespace-nowrap text-right text-[11px] leading-tight text-zinc-500 dark:text-zinc-500">
@@ -351,7 +355,7 @@ export function DateRangePicker({ allTimeRange }: { allTimeRange?: DateRange | n
         />
       )}
       {open && (
-        <div className="fixed inset-x-4 top-4 z-30 flex max-h-[calc(100dvh-2rem)] flex-col overflow-y-auto rounded-lg border border-zinc-200 bg-white shadow-xl md:absolute md:inset-x-auto md:top-auto md:right-0 md:z-20 md:mt-2 md:max-h-none md:flex-row md:overflow-visible dark:border-zinc-700 dark:bg-zinc-900">
+        <div className="fixed inset-x-4 top-4 z-30 flex max-h-[calc(100dvh-2rem)] flex-col overflow-y-auto rounded-xl border border-zinc-200 bg-white shadow-pop md:absolute md:inset-x-auto md:top-auto md:right-0 md:z-20 md:mt-2 md:max-h-none md:flex-row md:overflow-visible dark:border-zinc-700 dark:bg-zinc-900">
           <div className="border-b border-zinc-200 p-4 md:border-r md:border-b-0 dark:border-zinc-800">
             <div className="mb-2 flex items-center justify-between text-zinc-500 dark:text-zinc-400">
               <div className="flex gap-1">

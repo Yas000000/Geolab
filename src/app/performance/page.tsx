@@ -10,6 +10,10 @@ import { formatDisplayDate } from "@/lib/date-range";
 import { byVisibility, performanceData, TREND_MONTHS, type CampaignSnapshot, type SinceStart } from "@/lib/performance";
 import { PerformanceExport } from "@/components/performance-export";
 import { StartNowChart, TileTrend, type StartNowRow, type TileTrendPoint } from "@/components/performance-charts";
+import type { Metadata } from "next";
+
+// The browser tab's title.
+export const metadata: Metadata = { title: "Performance · GEO Reporting Portal" };
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +22,7 @@ export const dynamic = "force-dynamic";
 // and column is defined on the page. House style: no em dashes, no Oxford commas.
 
 const sectionTitle = "mb-1 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500";
-const card = "min-w-0 rounded-lg border border-zinc-200 bg-white px-5 py-4 dark:border-zinc-800 dark:bg-zinc-950";
+const card = "min-w-0 card px-5 py-4";
 const prose = "text-sm leading-relaxed text-zinc-700 dark:text-zinc-300";
 
 const pct = (v: number | null | undefined, digits = 1) => (v == null ? "—" : `${v.toFixed(digits)}%`);
@@ -39,7 +43,7 @@ const PRINT_CSS = `
 
 function Points({ value }: { value: number | null }) {
   if (value == null) return <span className="text-zinc-400 dark:text-zinc-600">—</span>;
-  const tone = value > 0.05 ? "text-emerald-600 dark:text-emerald-400" : value < -0.05 ? "text-red-600 dark:text-red-400" : "text-zinc-500";
+  const tone = value > 0.05 ? "text-emerald-600 dark:text-emerald-400" : value < -0.05 ? "text-rose-600 dark:text-rose-400" : "text-zinc-500";
   return (
     <span className={`tabular-nums ${tone}`}>
       {value > 0.05 ? "+" : ""}
@@ -149,7 +153,7 @@ export default async function PerformancePage() {
   const citingSince = sinceStartWords(ss.citing, a.withCitations);
 
   return (
-    <div className="perf min-h-full bg-zinc-50 dark:bg-black">
+    <div className="perf flex-1 bg-canvas dark:bg-black">
       <style>{PRINT_CSS}</style>
       <div className={`mx-auto ${PAGE_WIDTH} px-4 py-6 sm:px-6 md:py-10 print:max-w-none print:p-0`}>
         <header className="mb-6 flex flex-wrap items-start justify-between gap-4">

@@ -26,6 +26,10 @@ import { VisibilityCompetitorsCard, type RankingRow } from "@/components/visibil
 import { ChangeChip, rankText } from "@/components/change-chip";
 import { SectionIcon, TileIcon, withIcon } from "@/components/ui-icons";
 import { ChartLine, Flag, ListOrdered, MapPin, Users } from "lucide-react";
+import type { Metadata } from "next";
+
+// The browser tab's title (the client layout puts the client name before it).
+export const metadata: Metadata = { title: "GEO Rankings" };
 
 export const dynamic = "force-dynamic";
 
@@ -897,8 +901,10 @@ export default async function ClientRankingsPage({
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
             {views.map((v) => (
               <div key={v.key} className="min-w-0">
-                <VisibilityCard title={v.label} data={v.data} platformFilter={platformFilter} />
-                <VisibilityTrendChart points={v.data.trendPoints} />
+                <VisibilityTrendChart
+                  points={v.data.trendPoints}
+                  header={<VisibilityHeader title={v.label} data={v.data} platformFilter={platformFilter} />}
+                />
               </div>
             ))}
           </div>
@@ -970,8 +976,8 @@ export default async function ClientRankingsPage({
       {headline}
 
       <section className="mb-8">
-        <VisibilityCard data={data} platformFilter={platformFilter} />
-        {/* The chart with the top competitors' lines, beside the most named brands (2026-12-07, item 5). */}
+        {/* The chart with the top competitors' lines, beside the most named brands (2026-12-07, item 5),
+            in one card with its heading (2026-12-08). */}
         {data.brandTable.length > 0 && data.rankCrawls.length > 0 ? (
           <VisibilityCompetitorsCard
             points={data.trendPoints}
@@ -979,9 +985,10 @@ export default async function ClientRankingsPage({
             series={data.rankSeries}
             ranking={rankingRows(data)}
             latestLabel={data.headlineCrawl?.date ?? null}
+            header={<VisibilityHeader data={data} platformFilter={platformFilter} />}
           />
         ) : (
-          <VisibilityTrendChart points={data.trendPoints} />
+          <VisibilityTrendChart points={data.trendPoints} header={<VisibilityHeader data={data} platformFilter={platformFilter} />} />
         )}
       </section>
 
@@ -1079,12 +1086,13 @@ function rankingRows(data: DashboardData): RankingRow[] {
  * figure for this view's filters and its most recent crawl. Compact since the "Where you stand"
  * strip above carries the headline figures (2026-12-07).
  */
-function VisibilityCard({ data, platformFilter, title }: { data: DashboardData; platformFilter: string | undefined; title?: string }) {
+/** The heading inside the visibility chart's card: what it shows, the latest figure and its crawl. */
+function VisibilityHeader({ data, platformFilter, title }: { data: DashboardData; platformFilter: string | undefined; title?: string }) {
   const { headlineVisibility, headlineCrawl, comparisonHeadlineVisibility, comparisonHeadlineDate, hasComparison } = data;
   const scoreDelta =
     hasComparison && comparisonHeadlineVisibility != null ? headlineVisibility - comparisonHeadlineVisibility : null;
   return (
-    <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-1 rounded-lg border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950">
+    <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-1 border-b border-zinc-100 pb-3 dark:border-zinc-900">
       <div>
         {title && <div className="text-base font-semibold text-zinc-900 dark:text-zinc-100">{title}</div>}
         <div className={`text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400 ${withIcon}`}>
@@ -1094,14 +1102,14 @@ function VisibilityCard({ data, platformFilter, title }: { data: DashboardData; 
       </div>
       <div className="text-right">
         <div className="flex items-baseline justify-end gap-2">
-          <span className="text-lg font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">{headlineVisibility.toFixed(1)}%</span>
+          <span className="text-2xl font-semibold tracking-tight tabular-nums text-zinc-950 dark:text-zinc-50">{headlineVisibility.toFixed(1)}%</span>
           {scoreDelta != null && (
             <span
               className={`text-sm font-medium tabular-nums ${
                 scoreDelta > 0
                   ? "text-emerald-600 dark:text-emerald-400"
                   : scoreDelta < 0
-                    ? "text-red-600 dark:text-red-400"
+                    ? "text-rose-600 dark:text-rose-400"
                     : "text-zinc-400 dark:text-zinc-600"
               }`}
             >
@@ -1143,7 +1151,7 @@ function PromptRankingTables({ data }: { data: DashboardData }) {
   const { promptRankings, platformsAvailable } = data;
   if (promptRankings.length === 0) {
     return (
-      <div className="rounded-lg border border-zinc-200 bg-white px-4 py-10 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+      <div className="card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
         No completed runs in this range.
       </div>
     );
@@ -1232,7 +1240,7 @@ function CompetitorTable({
   const { brandTable, hasComparison } = data;
   if (brandTable.length === 0) {
     return (
-      <div className="rounded-lg border border-zinc-200 bg-white px-4 py-10 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+      <div className="card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
         No completed runs in this range{platformFilter ? " for this platform" : ""}.
       </div>
     );
@@ -1248,7 +1256,7 @@ function CompetitorTable({
     { label: "Share of Voice", className: head, sort: "desc", align: "right" },
   ];
   return (
-    <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+    <div className="overflow-x-auto card">
       <SortableTable
         columns={columns}
         rows={brandTable.slice(0, limit).map((b, i) => {

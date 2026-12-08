@@ -240,7 +240,7 @@ export function CompetitorRankChart({
         </label>
       </div>
 
-      <div className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="card p-4">
         <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1.5">
           {series.map((s) => (
             <button

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { cache } from "react";
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { ClientSwitcher } from "@/components/client-switcher";
@@ -10,11 +12,19 @@ import { homePath } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-async function getClientList() {
+// Once per request: the layout and its browser-tab title both use it.
+const getClientList = cache(async function getClientList() {
   return prisma.client.findMany({
     orderBy: { name: "asc" },
-    select: { id: true, name: true, archivedAt: true },
+    select: { id: true, name: true, domain: true, archivedAt: true },
   });
+});
+
+/** Browser tab titles "Alaco Ladder · GEO Rankings" (2026-12-08, item 6): each tab page gives its own name. */
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const name = (await getClientList()).find((c) => c.id === id)?.name ?? "Client";
+  return { title: { template: `${name} · %s`, default: name } };
 }
 
 export default async function ClientLayout({
@@ -37,10 +47,15 @@ export default async function ClientLayout({
   // The switcher lists active clients only, plus this one when it's archived.
   const switcherClients = clients
     .filter((c) => !c.archivedAt || c.id === id)
-    .map((c) => ({ id: c.id, name: c.archivedAt ? `${c.name} (archived)` : c.name }));
+    .map((c) => ({
+      id: c.id,
+      name: c.archivedAt ? `${c.name} (archived)` : c.name,
+      // The site without "https://", "www." or a trailing slash, under the name in the picker.
+      site: c.domain ? c.domain.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/+$/, "") : null,
+    }));
 
   return (
-    <div className="min-h-full bg-zinc-50 dark:bg-black">
+    <div className="flex-1 bg-canvas dark:bg-black">
       <div className="border-b border-zinc-200 bg-white px-4 py-2.5 sm:px-6 dark:border-zinc-800 dark:bg-zinc-950">
         <div className={`mx-auto flex ${PAGE_WIDTH} items-center gap-4`}>
           {isTeam ? (

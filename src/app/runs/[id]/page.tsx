@@ -7,6 +7,10 @@ import { requireTeamPage } from "@/lib/viewer";
 import { PAGE_WIDTH } from "@/lib/page-width";
 import { SectionIcon, TileIcon, withIcon } from "@/components/ui-icons";
 import { Eye, Gauge, Layers, ListOrdered, Medal, Smile, Users, type LucideIcon } from "lucide-react";
+import type { Metadata } from "next";
+
+// The browser tab's title.
+export const metadata: Metadata = { title: "Run results · GEO Reporting Portal" };
 
 export const dynamic = "force-dynamic";
 
@@ -107,7 +111,7 @@ const STAT_ICON: Record<string, LucideIcon> = { "Visibility Score": Eye, "Detect
 
 function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
+    <div className="card p-4">
       <div className={`text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400 ${withIcon}`}>
         {STAT_ICON[label] && <TileIcon icon={STAT_ICON[label]} />}
         {label}
@@ -196,7 +200,7 @@ export default async function RunPage({
   const located = runLocations.some(([id]) => id !== "");
 
   return (
-    <div className="min-h-full bg-zinc-50 dark:bg-black">
+    <div className="flex-1 bg-canvas dark:bg-black">
       <div className={`mx-auto ${PAGE_WIDTH} px-4 py-6 sm:px-6 md:py-10`}>
         <header className="mb-8">
           <Link
@@ -249,7 +253,7 @@ export default async function RunPage({
           <SectionIcon icon={Layers} />
           Performance by Platform
         </h2>
-              <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+              <div className="overflow-x-auto card">
                 <table className="w-full text-sm">
                   <thead className="bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
                     <tr>
@@ -296,7 +300,7 @@ export default async function RunPage({
           <SectionIcon icon={Users} />
           Brand Visibility Comparison
         </h2>
-                <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+                <div className="overflow-x-auto card">
                   <table className="w-full text-sm">
                     <thead className="bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
                       <tr>
@@ -351,7 +355,7 @@ export default async function RunPage({
                       {located && <span className="text-zinc-600 dark:text-zinc-300">{location?.label ?? "No location"} · </span>}
                       {CATEGORY_LABEL[category] ?? category}
                     </h3>
-                    <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+                    <div className="overflow-x-auto card">
                       <table className="w-full text-sm">
                         <thead className="bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
                           <tr>
@@ -390,7 +394,7 @@ export default async function RunPage({
         )}
 
         {run.rawResponses.length === 0 && run.status !== "FAILED" && (
-          <div className="rounded-lg border border-zinc-200 bg-white px-4 py-6 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+          <div className="card px-4 py-6 text-center text-sm text-zinc-500 dark:text-zinc-400">
             {run.status === "RUNNING" || run.status === "PENDING"
               ? "This run is still in progress — refresh in a bit."
               : "No results found for this run."}

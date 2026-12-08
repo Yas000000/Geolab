@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { labelStride, useChartWidth } from "@/lib/use-chart-width";
+import { smoothSegments } from "@/lib/chart-path";
 import { SLOTS, slotsFor, type RankCrawl, type RankSeries } from "@/components/competitor-rank-chart";
 import type { TrendPoint } from "@/components/visibility-trend-chart";
 
@@ -13,6 +14,9 @@ import type { TrendPoint } from "@/components/visibility-trend-chart";
 // table's order). A competitor has no point at a benchmark: those only measured the client.
 // Live Search crawls only: a Training Search crawl answers from the AI's memory without searching,
 // so it isn't comparable (the strip and the Prompt Rankings changes skip it too).
+// One card with its `header` since 2026-12-08 (item 4 of the look-and-feel work): the chart and
+// the ranking side by side inside it, smooth lines through the real points and the client's
+// latest value labeled at the end of its line.
 
 export interface RankingRow {
   rank: number; // in the Competitors table's order (most named first)
@@ -34,12 +38,14 @@ export function VisibilityCompetitorsCard({
   series,
   ranking,
   latestLabel,
+  header,
 }: {
   points: TrendPoint[];
   crawls: RankCrawl[];
   series: RankSeries[];
   ranking: RankingRow[];
   latestLabel: string | null;
+  header?: ReactNode;
 }) {
   const [showCompetitors, setShowCompetitors] = useState(true);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -66,19 +72,14 @@ export function VisibilityCompetitorsCard({
   const stride = labelStride(points.length, innerW);
   const last = points.length - 1;
 
-  const pathOf = (vals: (number | null)[]) => {
-    let d = "";
-    let pen = false;
-    vals.forEach((v, i) => {
-      if (v == null) {
-        pen = false;
-        return;
-      }
-      d += `${pen ? "L" : "M"} ${xFor(i)} ${yFor(v)} `;
-      pen = true;
-    });
-    return d.trim();
-  };
+  const pathOf = (vals: (number | null)[]) => smoothSegments(vals.map((v, i) => (v == null ? null : { x: xFor(i), y: yFor(v) })));
+
+  // The client's latest value, labeled beside its last dot (left of it, above unless that's off the top).
+  const endText = points.length ? `${points[last].value.toFixed(0)}%` : "";
+  const endW = endText.length * 7 + 12;
+  const endDotY = points.length ? yFor(points[last].value) : 0;
+  const endX = points.length === 1 ? xFor(last) - endW / 2 : xFor(last) - endW + 6;
+  const endY = endDotY - 26 >= 2 ? endDotY - 26 : endDotY + 10;
   const dim = (key: string) => (highlight && highlight !== key ? "opacity-20" : "");
 
   const tipRows =
@@ -92,8 +93,10 @@ export function VisibilityCompetitorsCard({
           .sort((a, b) => (b.v ?? 0) - (a.v ?? 0));
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
-      <div className="min-w-0 rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
+    <div className="card">
+      {header && <div className="px-4 pt-4 sm:px-5">{header}</div>}
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_19rem]">
+      <div className="min-w-0 px-4 pt-1 pb-4 sm:px-5">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs text-zinc-500 dark:text-zinc-400">Share of answers that name each brand, Live Search by Live Search.</div>
           {competitors.length > 0 && (
@@ -142,7 +145,7 @@ export function VisibilityCompetitorsCard({
               const vals = points.map((p) => valueAt(s, p));
               return (
                 <g key={s.key} className={`transition-opacity ${dim(s.key)}`}>
-                  <path d={pathOf(vals)} fill="none" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className={slot.get(s.key)?.stroke} />
+                  <path d={pathOf(vals)} fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={slot.get(s.key)?.stroke} />
                   {vals.map((v, i) =>
                     v == null ? null : (
                       <circle key={i} cx={xFor(i)} cy={yFor(v)} r={hoverIdx === i ? 3.5 : 2.5} className={`${slot.get(s.key)?.fill} stroke-white dark:stroke-zinc-950`} strokeWidth={1} />
@@ -154,7 +157,7 @@ export function VisibilityCompetitorsCard({
 
             {/* The client's line on top. */}
             <g className={`transition-opacity ${client ? dim(client.key) : ""}`}>
-              <path d={pathOf(points.map((p) => p.value))} fill="none" strokeWidth={2.75} strokeLinecap="round" strokeLinejoin="round" className={SLOTS[0].stroke} />
+              <path d={pathOf(points.map((p) => p.value))} fill="none" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" className={SLOTS[0].stroke} />
               {points.map((p, i) =>
                 p.isBenchmark ? (
                   <rect
@@ -174,6 +177,21 @@ export function VisibilityCompetitorsCard({
                 ),
               )}
             </g>
+
+            {points.length > 0 && hoverIdx !== last && (
+              <g aria-hidden="true">
+                <rect x={endX} y={endY} width={endW} height={18} rx={9} className="fill-zinc-900 dark:fill-zinc-100" />
+                <text
+                  x={endX + endW / 2}
+                  y={endY + 9}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  className="fill-white text-[11px] font-semibold tabular-nums dark:fill-zinc-900"
+                >
+                  {endText}
+                </text>
+              </g>
+            )}
 
             {points.map((p, i) =>
               (last - i) % stride === 0 ? (
@@ -200,7 +218,7 @@ export function VisibilityCompetitorsCard({
 
           {hoverIdx != null && (
             <div
-              className={`pointer-events-none absolute top-2 z-10 rounded-md border border-zinc-200 bg-white px-2.5 py-2 text-xs shadow-sm dark:border-zinc-800 dark:bg-zinc-900 ${
+              className={`pointer-events-none absolute top-2 z-10 rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-xs shadow-pop dark:border-zinc-800 dark:bg-zinc-900 ${
                 hoverIdx > last / 2 ? "-translate-x-[calc(100%+10px)]" : "translate-x-[10px]"
               }`}
               style={{ left: xFor(hoverIdx) }}
@@ -241,7 +259,7 @@ export function VisibilityCompetitorsCard({
         </ul>
       </div>
 
-      <div className="min-w-0 rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="min-w-0 border-t border-zinc-100 lg:border-t-0 lg:border-l dark:border-zinc-900">
         <div className="border-b border-zinc-100 px-4 py-3 dark:border-zinc-900">
           <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Most named brands</div>
           <div className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -278,6 +296,7 @@ export function VisibilityCompetitorsCard({
             );
           })}
         </ol>
+      </div>
       </div>
     </div>
   );

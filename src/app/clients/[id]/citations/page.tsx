@@ -15,6 +15,10 @@ import { tableBox } from "@/components/table-box";
 import { ChangeChip } from "@/components/change-chip";
 import { SectionIcon, TileIcon, withIcon } from "@/components/ui-icons";
 import { FileText, Globe, Link, ListOrdered, MapPin, Quote, ShieldCheck } from "lucide-react";
+import type { Metadata } from "next";
+
+// The browser tab's title (the client layout puts the client name before it).
+export const metadata: Metadata = { title: "Citations" };
 
 export const dynamic = "force-dynamic";
 
@@ -89,7 +93,7 @@ function Delta({ value, unit = "pp" }: { value: number | null; unit?: string }) 
     value > 0
       ? "text-emerald-600 dark:text-emerald-400"
       : value < 0
-        ? "text-red-600 dark:text-red-400"
+        ? "text-rose-600 dark:text-rose-400"
         : "text-zinc-400 dark:text-zinc-600";
   return (
     <span className={cls}>
@@ -238,7 +242,7 @@ export default async function ClientCitationsPage({
   );
 
   const ownSiteDelta = comparison ? summary.ownSitePct - comparison.ownSitePct : null;
-  const card = "rounded-lg border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950";
+  const card = "card px-4 py-3";
   const cardLabel = "text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400";
   const sectionTitle = "mb-1 text-sm font-semibold uppercase tracking-wide text-blue-600 dark:text-blue-500";
   const thead = "bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400";
@@ -284,7 +288,7 @@ export default async function ClientCitationsPage({
       <>
 
       {summary.answers === 0 ? (
-        <div className="rounded-lg border border-zinc-200 bg-white px-4 py-10 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+        <div className="card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
           No Live Search answers with citations in this range{platformFilter ? " for this platform" : ""}. Citations
           only come from Live Search, since Training Search answers from the AI&apos;s memory and cites nothing, and
           Live Search runs from before November 6, 2026 didn&apos;t save them.
@@ -421,7 +425,7 @@ export default async function ClientCitationsPage({
               Your Cited Pages
             </h2>
             {ownPages.length === 0 ? (
-              <div className="mt-3 rounded-lg border border-zinc-200 bg-white px-4 py-6 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+              <div className="mt-3 card px-4 py-6 text-center text-sm text-zinc-500 dark:text-zinc-400">
                 No answer in this range cited a page on {ownDomain ?? "the client's site"}.
               </div>
             ) : (
@@ -500,7 +504,7 @@ export default async function ClientCitationsPage({
                     answer in this range mentions {brandName}.
                   </div>
                 ) : (
-                  <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+                  <div className="overflow-x-auto card">
                     <table className="w-full text-sm">
                       <thead className={thead}>
                         <tr>
@@ -684,7 +688,7 @@ function AllLocations({
   ownDomain: string | null;
   platformFilter: string | undefined;
 }) {
-  const card = "rounded-lg border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-950";
+  const card = "card px-4 py-3";
   const cardLabel = "text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400";
   const thead = "bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400";
   return (
@@ -723,7 +727,7 @@ function AllLocations({
                   </div>
                 </div>
                 {v.summary.sites.length > 0 ? (
-                  <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+                  <div className="overflow-x-auto card">
                     <table className="w-full text-sm">
                       <thead className={thead}>
                         <tr>

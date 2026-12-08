@@ -17,6 +17,10 @@ import { requireTab } from "@/lib/viewer";
 import { CLIENT_TABS, cleanTabs } from "@/lib/auth";
 import { SectionIcon, withIcon } from "@/components/ui-icons";
 import { Archive, Bot, CalendarClock, Clock, KeyRound, ListChecks, MapPin, Play, Tag } from "lucide-react";
+import type { Metadata } from "next";
+
+// The browser tab's title (the client layout puts the client name before it).
+export const metadata: Metadata = { title: "Settings" };
 
 export const dynamic = "force-dynamic";
 
@@ -101,7 +105,7 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
           <SectionIcon icon={Play} />
           Run Now
         </h2>
-        <div className="rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="card px-4 py-4">
           <RunNowButton clientId={id} />
         </div>
       </section>
@@ -111,7 +115,7 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
           <SectionIcon icon={MapPin} />
           Locations
         </h2>
-        <div className="rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="card px-4 py-4">
           <ClientLocationsPanel
             clientId={id}
             locations={client.locations.map((l) => ({
@@ -131,7 +135,7 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
           <SectionIcon icon={Tag} />
           Other Names
         </h2>
-        <div className="rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="card px-4 py-4">
           <OtherNamesForm clientId={id} initialNames={client.otherNames} initialExact={client.exactNameMatch} />
         </div>
       </section>
@@ -141,7 +145,7 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
           <SectionIcon icon={ListChecks} />
           Tracked Prompts
         </h2>
-        <div className="rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="card px-4 py-4">
           <TrackedPromptsEditor
             clientId={id}
             initialText={formatPromptsText(trackedPromptSet?.prompts ?? [])}
@@ -156,7 +160,7 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
           <SectionIcon icon={CalendarClock} />
           Scheduling &amp; Integrations
         </h2>
-        <div className="rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="card px-4 py-4">
           <ClientSettingsForm
             clientId={id}
             initialSchedule={client.schedule}
@@ -178,7 +182,7 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
           <SectionIcon icon={Bot} />
           AI Crawler Access
         </h2>
-        <div className="rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="card px-4 py-4">
           <CrawlCheckPanel
             clientId={id}
             url={crawlCheck?.url ?? (client.domain ? siteUrl(client.domain) : null)}
@@ -205,11 +209,11 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
           Run History
         </h2>
         {client.runs.length === 0 ? (
-          <div className="rounded-lg border border-zinc-200 bg-white px-4 py-10 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
+          <div className="card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
             No runs yet for this client.
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+          <div className="overflow-x-auto card">
             <table className="w-full text-sm">
               <thead className="bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
                 <tr>
@@ -250,7 +254,7 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
           <SectionIcon icon={KeyRound} />
           Client Login
         </h2>
-        <div className="flex flex-col gap-3 rounded-lg border border-zinc-200 bg-white px-4 py-4 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="flex flex-col gap-3 card px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
             {client.login ? (
               <>
@@ -281,7 +285,7 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
           <SectionIcon icon={Archive} />
           Archive or Delete
         </h2>
-        <div className="rounded-lg border border-zinc-200 bg-white px-4 py-4 dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="card px-4 py-4">
           <ClientLifecyclePanel
             clientId={id}
             name={client.name}
