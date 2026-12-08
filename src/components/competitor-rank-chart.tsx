@@ -79,7 +79,7 @@ const METRIC_ORDER: Metric[] = ["rank", "position", "visibility", "sov"];
 // tooltip and table view carry identity too). The client brand always takes
 // slot 1; competitors follow in Competitors-table order. Literal class
 // strings so Tailwind generates them.
-const SLOTS = [
+export const SLOTS = [
   { stroke: "stroke-[#2a78d6] dark:stroke-[#3987e5]", fill: "fill-[#2a78d6] dark:fill-[#3987e5]", bg: "bg-[#2a78d6] dark:bg-[#3987e5]" },
   { stroke: "stroke-[#eb6834] dark:stroke-[#d95926]", fill: "fill-[#eb6834] dark:fill-[#d95926]", bg: "bg-[#eb6834] dark:bg-[#d95926]" },
   { stroke: "stroke-[#1baf7a] dark:stroke-[#199e70]", fill: "fill-[#1baf7a] dark:fill-[#199e70]", bg: "bg-[#1baf7a] dark:bg-[#199e70]" },
@@ -93,7 +93,8 @@ const ROW_H = 26;
 const CONTINUOUS_H = MAX_SHOWN_RANK * ROW_H; // plot height for Position / Visibility / Share of Voice
 const PADDING = { top: 14, right: 28, bottom: 40, left: 44 };
 
-function slotsFor(series: RankSeries[]) {
+/** Each series' palette slot: the client always slot 1, competitors after it in order (shared with the visibility card). */
+export function slotsFor(series: { key: string; isClientBrand: boolean }[]) {
   const map = new Map<string, (typeof SLOTS)[number]>();
   let next = 1;
   for (const s of series) {

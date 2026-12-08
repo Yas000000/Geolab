@@ -9,6 +9,13 @@ category calls) -- a safe, speed-only deviation. The per-batch try/except is
 preserved so one bad batch doesn't fail the others, matching the source's
 "partial results survive" behavior. Last synced 2026-11-06 (through
 geo-rank-checker dba814e).
+
+Reads each WHOLE answer (2026-12-07, the user's go-ahead): it used to send only
+the first 2,000 characters, and over half of Live Search answers are longer, so
+brands named further down (RXO, Coyote and others in PEI's answers; PEI itself
+as item 8 of one Claude answer) were missing from share of voice and the
+competitor tables. Answers run to about 12,000 characters, so a batch of 15
+stays well inside the model's context and the 4,096-token reply.
 """
 
 import asyncio
@@ -34,7 +41,7 @@ descriptive phrases -- only actual company/brand/product names. Do not include i
 backers, parent companies or partners that are only mentioned while describing another
 option (e.g. "LangChain - Backed by Sequoia Capital" gives LangChain, not Sequoia Capital).
 
-Responses to analyze (JSON array -- "response" truncated to 2000 chars):
+Responses to analyze (JSON array):
 {responses_json}
 
 Return ONLY valid JSON with no prose or markdown fencing:
@@ -130,7 +137,7 @@ async def extract_brands(raw_responses: dict, retry_until: float | None = None) 
                 items.append({
                     "platform": platform,
                     "prompt": prompt_text,
-                    "response": response_text[:2000],
+                    "response": response_text,
                 })
 
     result_map: dict = {}

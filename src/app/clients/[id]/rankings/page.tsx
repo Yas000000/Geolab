@@ -22,6 +22,7 @@ import { ClientHeadline } from "@/components/client-headline";
 import { SortableTable, type SortableColumn } from "@/components/sortable-table";
 import { tableBox } from "@/components/table-box";
 import { LocationTabs } from "@/components/location-tabs";
+import { VisibilityCompetitorsCard, type RankingRow } from "@/components/visibility-competitors";
 import { ChangeChip, rankText } from "@/components/change-chip";
 import { SectionIcon, TileIcon, withIcon } from "@/components/ui-icons";
 import { ChartLine, Flag, ListOrdered, MapPin, Users } from "lucide-react";
@@ -970,7 +971,18 @@ export default async function ClientRankingsPage({
 
       <section className="mb-8">
         <VisibilityCard data={data} platformFilter={platformFilter} />
-        <VisibilityTrendChart points={data.trendPoints} />
+        {/* The chart with the top competitors' lines, beside the most named brands (2026-12-07, item 5). */}
+        {data.brandTable.length > 0 && data.rankCrawls.length > 0 ? (
+          <VisibilityCompetitorsCard
+            points={data.trendPoints}
+            crawls={data.rankCrawls}
+            series={data.rankSeries}
+            ranking={rankingRows(data)}
+            latestLabel={data.headlineCrawl?.date ?? null}
+          />
+        ) : (
+          <VisibilityTrendChart points={data.trendPoints} />
+        )}
       </section>
 
       <section className="mb-8">
@@ -1044,6 +1056,22 @@ function changeNote(data: DashboardData): { lead: string; more: string | null } 
     lead: `Changes need at least two ${trainingSkipped ? "Live Search " : ""}crawls in this range.`,
     more: `${training} Pick a "Compare To" period in the date picker to compare periods instead.`.trim(),
   };
+}
+
+/** The most named brands beside the chart: the Competitors table's top 7, plus the client when it's further down. */
+function rankingRows(data: DashboardData): RankingRow[] {
+  const total = data.brandTable.reduce((a, b) => a + b.appearances, 0);
+  const rows = data.brandTable.map((b, i) => ({
+    rank: i + 1,
+    key: b.key,
+    name: b.name,
+    isClientBrand: b.isClientBrand,
+    visibilityPct: b.visibilityPct,
+    sharePct: total ? (b.appearances / total) * 100 : 0,
+  }));
+  const top = rows.slice(0, 7);
+  const own = rows.find((r) => r.isClientBrand);
+  return own && !top.includes(own) ? [...top, own] : top;
 }
 
 /**
