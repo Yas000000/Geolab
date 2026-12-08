@@ -89,11 +89,22 @@ const wordPattern = (names: string[], flags: string) =>
     ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${names.sort((a, b) => b.length - a.length).map(escape).join("|")})(?![\\p{L}\\p{N}])`, flags)
     : null;
 
+/** Whether `found` capitalizes every word that `spelling` starts with a capital ("Coyote Logistics", "DHL"). */
+function capitalizedAs(found: string, spelling: string): boolean {
+  const words = found.split(/\s+/);
+  const wanted = spelling.split(/\s+/);
+  return words.length === wanted.length && wanted.every((w, i) => !/^\p{Lu}/u.test(w) || /^\p{Lu}/u.test(words[i]));
+}
+
 /**
  * Splits a search into plain text and the brand names in it: the client's (brand name, other
  * names, bare domain) and every competitor on its Competitors tab (names and aliases). Client
- * names follow its "Match the name exactly" setting; competitors match in any capitals. A name
- * the prompt itself contains isn't marked: the AI only repeated the prompt's own words (an
+ * names follow its "Match the name exactly" setting. A competitor counts only where the search
+ * writes it with the brand's own capitals: the AI capitalizes brand names ("Coyote Logistics",
+ * "DHL") but not ordinary wording, and some competitors' names are ordinary wording (PEI's
+ * "Recovery Logistics" isn't searched for in "emergency freight recovery logistics providers").
+ * Mixed capitals inside a word don't matter ("Fedex" is FedEx), lowercase "fedex" isn't counted.
+ * A name the prompt itself contains isn't marked: the AI only repeated the prompt's own words (an
  * "OSHA compliant ladders" prompt searched with "OSHA" isn't a search for a brand called OSHA).
  */
 export function nameMatcher(
@@ -105,14 +116,30 @@ export function nameMatcher(
   const clientNames = [...new Set([client.name, ...client.otherNames, ...(site ? [site] : [])].map((n) => n.trim()).filter(usable))];
   const clientKeys = new Set(clientNames.map((n) => n.toLowerCase()));
   const competitorName = new Map<string, string>(); // any spelling, lowercased -> the brand's name
+  const spellings = new Map<string, Set<string>>(); // any spelling, lowercased -> as written on the Competitors tab
   for (const c of competitors) {
     for (const n of [c.name, ...c.aliases]) {
       const key = n.trim().toLowerCase();
-      if (usable(n) && !clientKeys.has(key) && !competitorName.has(key)) competitorName.set(key, c.name);
+      if (!usable(n) || clientKeys.has(key)) continue;
+      if (!competitorName.has(key)) competitorName.set(key, c.name);
+      spellings.set(key, (spellings.get(key) ?? new Set<string>()).add(n.trim()));
     }
   }
   const clientRe = wordPattern(clientNames, client.exactNameMatch ? "gu" : "giu");
+  // Finds where any competitor's name starts, in any capitals; the checks below then pick the
+  // longest name written there as a brand ("FedEx freight priority" is FedEx, not FedEx Freight Priority).
   const competitorRe = wordPattern([...competitorName.keys()], "giu");
+  const competitorTests = [...competitorName.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map((key) => ({ key, re: new RegExp(`(?<![\\p{L}\\p{N}])${escape(key)}(?![\\p{L}\\p{N}])`, "iuy") }));
+  const competitorAt = (query: string, at: number) => {
+    for (const t of competitorTests) {
+      t.re.lastIndex = at;
+      const m = t.re.exec(query);
+      if (m && [...(spellings.get(t.key) ?? [])].some((s) => capitalizedAs(m[0], s))) return { text: m[0], key: t.key };
+    }
+    return null;
+  };
 
   return (query: string, prompt = ""): QueryPart[] => {
     const inPrompt = (text: string) => !!prompt && (wordPattern([text], "iu")?.test(prompt) ?? false);
@@ -121,12 +148,21 @@ export function nameMatcher(
       if (inPrompt(m[0])) continue;
       found.push({ start: m.index, end: m.index + m[0].length, kind: "client", name: client.name });
     }
-    for (const m of competitorRe ? query.matchAll(competitorRe) : []) {
+    for (let at = 0; competitorRe && at < query.length; ) {
+      competitorRe.lastIndex = at;
+      const m = competitorRe.exec(query);
+      if (!m) break;
+      const hit = competitorAt(query, m.index);
+      if (!hit) {
+        at = m.index + 1; // only ordinary wording here; a later word may still be a brand
+        continue;
+      }
       const start = m.index;
-      const end = start + m[0].length;
+      const end = start + hit.text.length;
+      at = end;
       if (found.some((f) => start < f.end && end > f.start)) continue; // inside a client name
-      if (inPrompt(m[0])) continue;
-      found.push({ start, end, kind: "competitor", name: competitorName.get(m[0].toLowerCase()) ?? m[0] });
+      if (inPrompt(hit.text)) continue;
+      found.push({ start, end, kind: "competitor", name: competitorName.get(hit.key) ?? hit.text });
     }
     found.sort((a, b) => a.start - b.start);
     const parts: QueryPart[] = [];

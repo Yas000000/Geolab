@@ -111,7 +111,8 @@ export default async function AiSearchesPage({
             searches that the prompt doesn&apos;t have (leaving out the location&apos;s name, which Live Search asks the AI to
             search with); a year before the Live Search&apos;s own is marked in amber. Your names
             {site ? ` (including ${site})` : ""} are marked in blue and names from the Competitors tab are in bold, unless
-            the prompt already has them. The tag
+            the prompt already has them. A competitor&apos;s name counts only when the search writes it with the
+            brand&apos;s capitals, since some brand names are also everyday words. The tag
             above each platform&apos;s searches is where that answer ranked you: a dash means it didn&apos;t name you and n/a
             means that platform gave no answer. Click a column heading to sort by rank.
           </>
