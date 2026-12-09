@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useChartWidth } from "@/lib/use-chart-width";
+import { EmptyState } from "@/components/empty-state";
+import { ChartBar } from "lucide-react";
 
 // The Performance page's charts (visibility, and answers citing the client's site, plus each
 // tile's trend line). Same look as the client tabs' charts: the latest figures in the
@@ -25,7 +27,7 @@ const pct = (v: number) => `${v.toFixed(1)}%`;
 export function StartNowChart({ rows }: { rows: StartNowRow[] }) {
   const [hover, setHover] = useState<string | null>(null);
   if (!rows.length) {
-    return <div className="py-10 text-center text-sm text-zinc-400 dark:text-zinc-600">No Live Search results yet.</div>;
+    return <EmptyState icon={ChartBar} title="No Live Search results yet" compact bare />;
   }
   return (
     <div>
@@ -157,7 +159,7 @@ export function TileTrend({ points, unit }: { points: TileTrendPoint[]; unit: "%
           </g>
         ))}
         {lo < 0 && <line x1={TPAD.left} x2={width - TPAD.right} y1={y(0)} y2={y(0)} className="stroke-zinc-200 dark:stroke-zinc-800" />}
-        <path d={segments.join(" ")} fill="none" stroke={ACCENT} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+        <path d={segments.join(" ")} pathLength={1} fill="none" stroke={ACCENT} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="draw-line" />
         {points.map((p, i) =>
           p.value == null ? null : (
             <circle key={p.key} cx={x(i)} cy={y(p.value)} r={hover === i ? 4 : i === last ? 3 : 2} fill={ACCENT} stroke="white" strokeWidth={1} />

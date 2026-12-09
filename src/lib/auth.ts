@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
  * can never disagree about who may open what.
  *
  * TEAM: everything. CLIENT: only its own client's tabs listed in allowedTabs, never
- * Settings, never an API call (other than logging out).
+ * Settings, never an API call (other than logging out and site icons, src/proxy.ts CLIENT_API).
  */
 
 export const SESSION_COOKIE = "geo_session";

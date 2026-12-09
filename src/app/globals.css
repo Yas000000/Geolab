@@ -91,6 +91,76 @@
   }
 }
 
+/* Light motion (look and feel item 9, the user's request, 2026-12-09). Screens only: none when
+   the computer is set to reduce motion, and none in print (Save as PDF on Performance).
+   - draw-line: a chart line draws itself in from the left once, when the chart first appears.
+     Needs pathLength="1" on the <path>. Before it starts the line is hidden ("both"), and with
+     no animation at all it's simply drawn.
+   - fade-in: a chart's shaded area (or anything else) fades in alongside.
+   - lift: a clickable card rises a little under the pointer (the Clients portfolio). Only on
+     cards that open something, so a card that doesn't never looks clickable. */
+@utility draw-line {
+  stroke-dasharray: 1;
+  animation: draw-line 900ms cubic-bezier(0.33, 1, 0.68, 1) both;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    stroke-dasharray: none;
+  }
+  @media print {
+    animation: none;
+    stroke-dasharray: none;
+  }
+}
+
+@utility fade-in {
+  animation: fade-in 700ms ease-out both;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+  @media print {
+    animation: none;
+  }
+}
+
+@utility lift {
+  transition:
+    transform 160ms ease-out,
+    box-shadow 160ms ease-out;
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-raised);
+  }
+  @media screen and (prefers-color-scheme: dark) {
+    &:hover {
+      box-shadow: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+    &:hover {
+      transform: none;
+    }
+  }
+}
+
+@keyframes draw-line {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @keyframes pop-in {
   from {
     opacity: 0;

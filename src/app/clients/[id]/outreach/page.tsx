@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import { notFound } from "next/navigation";
+import { SiteName } from "@/components/site-icon";
 import { prisma } from "@/lib/prisma";
 import { OutreachBuildPanel } from "@/components/outreach-build-panel";
 import { OutreachRecheckPanel } from "@/components/outreach-recheck-panel";
@@ -11,6 +12,7 @@ import { ClientHeadline } from "@/components/client-headline";
 import { SectionIcon, withIcon } from "@/components/ui-icons";
 import { FileText, Globe, ListChecks, ListOrdered, Route, Send } from "lucide-react";
 import { InfoNote } from "@/components/info-note";
+import { ClientTitle } from "@/components/client-title";
 import type { Metadata } from "next";
 
 // The browser tab's title (the client layout puts the client name before it).
@@ -222,7 +224,7 @@ function SiteCard({ s, num, brand, total, isTeam }: { s: Site; num: number; bran
         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-950 text-xs font-semibold text-white dark:bg-zinc-50 dark:text-zinc-950">
           {num}
         </span>
-        <span className="font-semibold text-zinc-950 dark:text-zinc-50">{s.domain}</span>
+        <SiteName domain={s.domain} className="font-semibold text-zinc-950 dark:text-zinc-50" />
         <Tier tier={s.tier} suffix=" priority" />
         <span className="rounded-full border border-zinc-300 px-2 py-0.5 text-xs text-zinc-700 dark:border-zinc-700 dark:text-zinc-300">
           {r.primary_label}
@@ -426,8 +428,7 @@ export default async function OutreachPage({
   return (
     <div>
       <header className="mb-6">
-        <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">{client.name}</h1>
-        {client.domain && <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{client.domain}</p>}
+        <ClientTitle clientId={id} />
       </header>
 
       <ClientHeadline clientId={id} location={typeof locationParam === "string" ? locationParam : ""} />
@@ -599,7 +600,7 @@ export default async function OutreachPage({
                         ) : (
                           <>
                             <td className="px-3 py-2">
-                              <div className="font-medium text-zinc-950 dark:text-zinc-50">{site!.domain}</div>
+                              <SiteName domain={site!.domain} className="font-medium text-zinc-950 dark:text-zinc-50" />
                               <div className="text-xs text-zinc-500 dark:text-zinc-400">{site!.research.site_type_label}</div>
                             </td>
                             <td className="px-3 py-2 whitespace-nowrap">
@@ -661,7 +662,7 @@ export default async function OutreachPage({
                       <tr key={s.domain} className="align-top">
                         {!ownLever && <td className="px-3 py-2 tabular-nums">{numOf.get(s.domain)}</td>}
                         <td className="px-3 py-2">
-                          <div className="font-medium text-zinc-950 dark:text-zinc-50">{s.domain}</div>
+                          <SiteName domain={s.domain} className="font-medium text-zinc-950 dark:text-zinc-50" />
                           {s.research.competitor_owned && <div className="text-xs text-zinc-500 dark:text-zinc-400">competitor-owned</div>}
                         </td>
                         <td className="px-3 py-2 whitespace-nowrap">

@@ -16,7 +16,9 @@ import { ClientHeadline } from "@/components/client-headline";
 import { SectionIcon, TileIcon, withIcon } from "@/components/ui-icons";
 import { Activity, BadgeCheck, Bot, CircleQuestionMark, ExternalLink, MousePointer2, MousePointerClick, Sparkles, Target, type LucideIcon } from "lucide-react";
 import { InfoNote } from "@/components/info-note";
+import { ClientTitle } from "@/components/client-title";
 import type { Metadata } from "next";
+import { EmptyState, EmptyAction } from "@/components/empty-state";
 
 // The browser tab's title (the client layout puts the client name before it).
 export const metadata: Metadata = { title: "GEO Traffic" };
@@ -224,25 +226,12 @@ export default async function ClientTrafficPage({
   const comparing = !!coverage && coverage.prev.data > 0 && !!comparisonRange;
   const prev: Totals | null = comparing && comparisonRange ? totals(wholeSite(client, comparisonRange)) : null;
 
-  const notConnected =
-    viewer.role === "TEAM" ? (
-      <>
-        No analytics data in this range yet — connect a Google account in{" "}
-        <a href={`/clients/${id}/settings`} className="underline">
-          Settings
-        </a>{" "}
-        and the daily pull will populate this.
-      </>
-    ) : (
-      "No analytics data in this range yet."
-    );
 
   return (
     <div>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">{client.name}</h1>
-          {client.domain && <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{client.domain}</p>}
+          <ClientTitle clientId={id} />
         </div>
         <div className="flex flex-wrap items-start gap-2">
           <DateRangePicker allTimeRange={allTimeRange} />
@@ -276,9 +265,13 @@ export default async function ClientTrafficPage({
       <ClientHeadline clientId={id} location={typeof sp.location === "string" ? sp.location : ""} />
 
       {noSiteData ? (
-        <div className="card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
-          {notConnected}
-        </div>
+        <EmptyState
+          icon={Activity}
+          title="No analytics data in this range yet"
+          action={viewer.role === "TEAM" ? <EmptyAction href={`/clients/${id}/settings`}>Connect Google in Settings</EmptyAction> : undefined}
+        >
+          {viewer.role === "TEAM" ? "Connect a Google account in Settings and the daily pull fills this in from the next day." : null}
+        </EmptyState>
       ) : (
         <TrafficSections view={site} prev={prev} showConversions={client.showAiConversions} />
       )}

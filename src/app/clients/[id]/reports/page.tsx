@@ -7,8 +7,10 @@ import { lastFullMonth, periodLabel, periodPresets } from "@/lib/report-period";
 import { requireTab } from "@/lib/viewer";
 import { ClientHeadline } from "@/components/client-headline";
 import { SectionIcon, withIcon } from "@/components/ui-icons";
-import { Archive, FilePlus } from "lucide-react";
+import { ClientTitle } from "@/components/client-title";
+import { Archive, FilePlus, FileText } from "lucide-react";
 import type { Metadata } from "next";
+import { EmptyState } from "@/components/empty-state";
 
 // The browser tab's title (the client layout puts the client name before it).
 export const metadata: Metadata = { title: "Reports" };
@@ -74,8 +76,7 @@ export default async function ClientReportsPage({
   return (
     <div>
       <header className="mb-6">
-        <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">{client.name}</h1>
-        {client.domain && <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{client.domain}</p>}
+        <ClientTitle clientId={id} />
       </header>
 
       <ClientHeadline clientId={id} location={typeof locationParam === "string" ? locationParam : ""} />
@@ -96,9 +97,9 @@ export default async function ClientReportsPage({
           Saved Reports
         </h2>
         {client.monthlyReports.length === 0 ? (
-          <div className="card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
-            No reports yet.
-          </div>
+          <EmptyState icon={FileText} title="No reports yet">
+            {isTeam ? "Reports generated above are saved here." : "Reports your account team shares will appear here."}
+          </EmptyState>
         ) : (
           <div className="overflow-x-auto card">
             <table className="w-full text-sm">

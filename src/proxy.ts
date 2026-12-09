@@ -23,7 +23,9 @@ const OWN_SECRET = [
   /^\/api\/(run_pipeline|outreach|crawl_check)$/,
   /^\/api\/clients\/[^/]+\/outreach\/step$/,
 ];
-const CLIENT_API = [/^\/api\/auth\/logout$/];
+// The API calls a client login may make: logging out, and site icons (the route serves only
+// sites that viewer's own pages show; see src/app/api/site-icon/route.ts).
+const CLIENT_API = [/^\/api\/auth\/logout$/, /^\/api\/site-icon$/];
 
 function deny(request: NextRequest, isApi: boolean, status: number, to: string, message: string) {
   if (isApi) return NextResponse.json({ error: message }, { status });

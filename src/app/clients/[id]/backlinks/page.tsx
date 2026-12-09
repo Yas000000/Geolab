@@ -11,8 +11,11 @@ import { SortableTable, type SortableColumn } from "@/components/sortable-table"
 import { tableBox } from "@/components/table-box";
 import { LocationTabs } from "@/components/location-tabs";
 import { SectionIcon, withIcon } from "@/components/ui-icons";
+import { ClientTitle } from "@/components/client-title";
 import { Target } from "lucide-react";
 import type { Metadata } from "next";
+import { EmptyState, EmptyAction } from "@/components/empty-state";
+import { Tip } from "@/components/tip";
 
 // The browser tab's title (the client layout puts the client name before it).
 export const metadata: Metadata = { title: "Backlink Targets" };
@@ -68,8 +71,7 @@ export default async function BacklinkTargetsPage({
     <div>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">{client.name}</h1>
-          {client.domain && <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{client.domain}</p>}
+          <ClientTitle clientId={id} />
         </div>
         {locations.length > 0 && <LocationFilter locations={locations.map((l) => ({ key: l.key, label: l.label }))} />}
       </header>
@@ -102,13 +104,13 @@ export default async function BacklinkTargetsPage({
           <section key={v.key}>
             {v.label && views.length === 1 && <h3 className="mb-2 text-base font-semibold text-zinc-900 dark:text-zinc-100">{v.label}</h3>}
             {!v.crawl ? (
-              <div className="card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
-                No Live Search crawl with citations yet. Citations only come from Live Search; run one from{" "}
-                <a href={`/clients/${id}/settings`} className="underline">
-                  Settings
-                </a>
-                .
-              </div>
+              <EmptyState
+                icon={Target}
+                title="No Live Search with citations yet"
+                action={<EmptyAction href={`/clients/${id}/settings`}>Run one from Settings</EmptyAction>}
+              >
+                Backlink targets come from the sites Live Search answers cite. Training Search cites nothing.
+              </EmptyState>
             ) : (
               <BacklinkTable rows={v.rows} platforms={platforms} crawlDate={crawlDay(v.crawl.date)} site={site} />
             )}
@@ -174,13 +176,13 @@ function BacklinkTable({ rows, platforms, crawlDate, site }: { rows: BacklinkRow
                   return (
                     <td key={p} className="px-2 py-2 text-center align-top tabular-nums whitespace-nowrap">
                       {rank === "none" ? (
-                        <span className="text-zinc-400 dark:text-zinc-600" title="No answer from this platform in this crawl">
-                          n/a
-                        </span>
+                        <Tip tip="No answer from this platform in this crawl">
+                          <span className="text-zinc-400 dark:text-zinc-600">n/a</span>
+                        </Tip>
                       ) : rank == null ? (
-                        <span className="text-zinc-300 dark:text-zinc-700" title="Not named in this answer">
-                          —
-                        </span>
+                        <Tip tip="Not named in this answer">
+                          <span className="text-zinc-300 dark:text-zinc-700">—</span>
+                        </Tip>
                       ) : (
                         <span
                           className={

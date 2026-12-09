@@ -145,7 +145,7 @@ export function VisibilityCompetitorsCard({
               const vals = points.map((p) => valueAt(s, p));
               return (
                 <g key={s.key} className={`transition-opacity ${dim(s.key)}`}>
-                  <path d={pathOf(vals)} fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={slot.get(s.key)?.stroke} />
+                  <path d={pathOf(vals)} pathLength={1} fill="none" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={`draw-line ${slot.get(s.key)?.stroke ?? ""}`} />
                   {vals.map((v, i) =>
                     v == null ? null : (
                       <circle key={i} cx={xFor(i)} cy={yFor(v)} r={hoverIdx === i ? 3.5 : 2.5} className={`${slot.get(s.key)?.fill} stroke-white dark:stroke-zinc-950`} strokeWidth={1} />
@@ -157,7 +157,7 @@ export function VisibilityCompetitorsCard({
 
             {/* The client's line on top. */}
             <g className={`transition-opacity ${client ? dim(client.key) : ""}`}>
-              <path d={pathOf(points.map((p) => p.value))} fill="none" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" className={SLOTS[0].stroke} />
+              <path d={pathOf(points.map((p) => p.value))} pathLength={1} fill="none" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" className={`draw-line ${SLOTS[0].stroke}`} />
               {points.map((p, i) =>
                 p.isBenchmark ? (
                   <rect

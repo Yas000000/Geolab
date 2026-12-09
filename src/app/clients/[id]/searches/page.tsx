@@ -20,8 +20,11 @@ import { SortableTable, type SortableColumn } from "@/components/sortable-table"
 import { tableBox } from "@/components/table-box";
 import { LocationTabs } from "@/components/location-tabs";
 import { SectionIcon, withIcon } from "@/components/ui-icons";
+import { ClientTitle } from "@/components/client-title";
 import { Search } from "lucide-react";
 import type { Metadata } from "next";
+import { EmptyState, EmptyAction } from "@/components/empty-state";
+import { Tip } from "@/components/tip";
 
 // The browser tab's title (the client layout puts the client name before it).
 export const metadata: Metadata = { title: "AI Searches" };
@@ -89,8 +92,7 @@ export default async function AiSearchesPage({
     <div>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">{client.name}</h1>
-          {client.domain && <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{client.domain}</p>}
+          <ClientTitle clientId={id} />
         </div>
         {locations.length > 0 && <LocationFilter locations={locations.map((l) => ({ key: l.key, label: l.label }))} />}
       </header>
@@ -126,14 +128,14 @@ export default async function AiSearchesPage({
           <section key={v.key}>
             {v.label && views.length === 1 && <h3 className="mb-2 text-base font-semibold text-zinc-900 dark:text-zinc-100">{v.label}</h3>}
             {!v.run || !v.summary ? (
-              <div className="card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
-                No searches recorded yet. Live Searches save them from December 8, 2026 on, so the next one fills this tab. Run
-                one from{" "}
-                <a href={`/clients/${id}/settings`} className="underline">
-                  Settings
-                </a>{" "}
-                or wait for the next scheduled Live Search.
-              </div>
+              <EmptyState
+                icon={Search}
+                title="No searches recorded yet"
+                action={<EmptyAction href={`/clients/${id}/settings`}>Run one from Settings</EmptyAction>}
+              >
+                Live Searches save them from December 8, 2026 on, so the next one fills this tab, whether you run it or it runs on
+                schedule.
+              </EmptyState>
             ) : (
               <>
                 <SummaryLine summary={v.summary} clientName={client.name} date={runDay(v.run.date)} />
@@ -190,9 +192,9 @@ function SummaryCard({ summary: s, runYear }: { summary: SearchSummary; runYear:
         {words.length ? (
           <ul className="flex flex-wrap gap-1.5">
             {words.map((w) => (
-              <li
-                key={w.word}
-                title={`In ${plural(w.searches, "search", "searches")}: ${where(w.platforms)}${
+              <li key={w.word} className="inline-flex">
+                <Tip
+                tip={`In ${plural(w.searches, "search", "searches")}: ${where(w.platforms)}${
                   w.olderYear ? `. An earlier year than this Live Search (${runYear})` : ""
                 }`}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${
@@ -203,6 +205,7 @@ function SummaryCard({ summary: s, runYear }: { summary: SearchSummary; runYear:
               >
                 {w.word}
                 <span className="tabular-nums text-zinc-400 dark:text-zinc-500">{w.searches}</span>
+                </Tip>
               </li>
             ))}
           </ul>
@@ -216,9 +219,9 @@ function SummaryCard({ summary: s, runYear }: { summary: SearchSummary; runYear:
         {brands.length ? (
           <ul className="flex flex-wrap gap-1.5">
             {brands.map((b) => (
-              <li
-                key={`${b.kind}:${b.name}`}
-                title={`In ${plural(b.searches, "search", "searches")}: ${where(b.platforms)}`}
+              <li key={`${b.kind}:${b.name}`} className="inline-flex">
+                <Tip
+                tip={`In ${plural(b.searches, "search", "searches")}: ${where(b.platforms)}`}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs ${
                   b.kind === "client"
                     ? "border-blue-200 bg-blue-50 font-semibold text-blue-900 dark:border-blue-900 dark:bg-blue-950/50 dark:text-blue-200"
@@ -227,6 +230,7 @@ function SummaryCard({ summary: s, runYear }: { summary: SearchSummary; runYear:
               >
                 {b.name}
                 <span className="tabular-nums font-normal text-zinc-400 dark:text-zinc-500">{b.searches}</span>
+                </Tip>
               </li>
             ))}
           </ul>
@@ -248,13 +252,9 @@ function Query({ text, prompt, match }: { text: string; prompt: string; match: M
             {p.text}
           </mark>
         ) : p.kind === "competitor" ? (
-          <span
-            key={i}
-            title={p.name && p.name.toLowerCase() !== p.text.toLowerCase() ? `Competitor: ${p.name}` : "Competitor"}
-            className="font-semibold text-zinc-950 dark:text-zinc-50"
-          >
-            {p.text}
-          </span>
+          <Tip key={i} tip={p.name && p.name.toLowerCase() !== p.text.toLowerCase() ? `Competitor: ${p.name}` : "Competitor"}>
+            <span className="font-semibold text-zinc-950 dark:text-zinc-50">{p.text}</span>
+          </Tip>
         ) : (
           <span key={i}>{p.text}</span>
         ),
@@ -298,9 +298,9 @@ function SearchTable({ rows, platforms, match, clientName }: { rows: SearchRow[]
                 return (
                   <td key={p} className="px-3 py-3 align-top">
                     {c === "none" ? (
-                      <span className="text-zinc-400 dark:text-zinc-600" title="No answer from this platform in this Live Search">
-                        n/a
-                      </span>
+                      <Tip tip="No answer from this platform in this Live Search">
+                        <span className="text-zinc-400 dark:text-zinc-600">n/a</span>
+                      </Tip>
                     ) : (
                       <>
                         <RankTag rank={c.rank} clientName={clientName} />
@@ -336,12 +336,12 @@ function SearchTable({ rows, platforms, match, clientName }: { rows: SearchRow[]
 /** Where the answer ranked the client, above its searches. */
 function RankTag({ rank, clientName }: { rank: number | null; clientName: string }) {
   return rank == null ? (
-    <span className="text-xs text-zinc-400 dark:text-zinc-500" title={`This answer doesn't name ${clientName}`}>
-      —
-    </span>
+    <Tip tip={`This answer doesn't name ${clientName}`}>
+      <span className="text-xs text-zinc-400 dark:text-zinc-500">—</span>
+    </Tip>
   ) : (
+    <Tip tip={`This answer ranks ${clientName} #${rank}`}>
     <span
-      title={`This answer ranks ${clientName} #${rank}`}
       className={`inline-block rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
         rank === 1
           ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
@@ -350,5 +350,6 @@ function RankTag({ rank, clientName }: { rank: number | null; clientName: string
     >
       #{rank}
     </span>
+    </Tip>
   );
 }

@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 import { getViewer } from "@/lib/viewer";
+import { EmptyState } from "@/components/empty-state";
+import { Clock } from "lucide-react";
 
 // GEO Rankings is the default landing page for a client -- see
 // client-nav.tsx / client-switcher.tsx for the sub-pages this used to be
@@ -18,8 +20,8 @@ export default async function ClientRedirectPage({
   if (first) redirect(`/clients/${id}/${first}`);
 
   return (
-    <div className="card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
+    <EmptyState icon={Clock} title="Nothing shared yet">
       Nothing has been shared with this login yet. Please check back soon, or contact your account team.
-    </div>
+    </EmptyState>
   );
 }

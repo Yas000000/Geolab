@@ -341,8 +341,9 @@ export function CompetitorRankChart({
                     <path
                       key={i}
                       d={d}
+                      pathLength={1}
                       fill="none"
-                      className={cls.stroke}
+                      className={`draw-line ${cls.stroke}`}
                       strokeWidth={s.isClientBrand ? 3 : 2}
                       strokeLinecap="round"
                       strokeLinejoin="round"

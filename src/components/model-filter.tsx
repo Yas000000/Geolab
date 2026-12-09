@@ -2,6 +2,7 @@
 
 import { useSearchParams, usePathname } from "next/navigation";
 import { PlatformLogo } from "@/components/platform-logos";
+import { Tip } from "@/components/tip";
 
 /**
  * The AI platform buttons (the user's request, 2026-12-08, item 3: buttons with the platforms'
@@ -36,11 +37,10 @@ export function ModelFilter({ platforms }: { platforms: { key: string; label: st
       {buttons.map((b) => {
         const on = b.key === current;
         return (
+          <Tip key={b.key || "all"} tip={b.key ? `${b.label} only` : "All platforms"}>
           <button
-            key={b.key || "all"}
             type="button"
             aria-pressed={on}
-            title={b.key ? `${b.label} only` : "All platforms"}
             onClick={() => handleChange(b.key)}
             className={`inline-flex flex-none items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/20 ${
               on
@@ -51,6 +51,7 @@ export function ModelFilter({ platforms }: { platforms: { key: string; label: st
             {b.key && <PlatformLogo platform={b.key} />}
             <span className={b.key ? "sr-only sm:not-sr-only" : ""}>{b.label}</span>
           </button>
+          </Tip>
         );
       })}
     </div>

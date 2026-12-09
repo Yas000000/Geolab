@@ -16,8 +16,10 @@ import { CRAWL_CHECK_INTERVAL_DAYS, CRAWL_VENDOR_LABEL, CRAWL_VENDOR_METHOD, lat
 import { requireTab } from "@/lib/viewer";
 import { CLIENT_TABS, cleanTabs } from "@/lib/auth";
 import { SectionIcon, withIcon } from "@/components/ui-icons";
-import { Archive, Bot, CalendarClock, Clock, KeyRound, ListChecks, MapPin, Play, Tag } from "lucide-react";
+import { ClientTitle } from "@/components/client-title";
+import { Archive, Bot, CalendarClock, Clock, History, KeyRound, ListChecks, MapPin, Play, Tag } from "lucide-react";
 import type { Metadata } from "next";
+import { EmptyState } from "@/components/empty-state";
 
 // The browser tab's title (the client layout puts the client name before it).
 export const metadata: Metadata = { title: "Settings" };
@@ -96,8 +98,7 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
   return (
     <div>
       <header className="mb-6">
-        <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">{client.name}</h1>
-        {client.domain && <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{client.domain}</p>}
+        <ClientTitle clientId={id} />
       </header>
 
       <section className="mb-8">
@@ -209,9 +210,9 @@ export default async function ClientSettingsPage({ params }: { params: Promise<{
           Run History
         </h2>
         {client.runs.length === 0 ? (
-          <div className="card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
-            No runs yet for this client.
-          </div>
+          <EmptyState icon={History} title="No runs yet">
+            Use Run Now above, or wait for the next scheduled run.
+          </EmptyState>
         ) : (
           <div className="overflow-x-auto card">
             <table className="w-full text-sm">

@@ -5,6 +5,7 @@ import { requireTab } from "@/lib/viewer";
 import { ClientHeadline } from "@/components/client-headline";
 import { InfoNote } from "@/components/info-note";
 import { SectionIcon, withIcon } from "@/components/ui-icons";
+import { ClientTitle } from "@/components/client-title";
 import { Users } from "lucide-react";
 import type { Metadata } from "next";
 
@@ -44,8 +45,7 @@ export default async function ClientCompetitorsPage({
   return (
     <div>
       <header className="mb-6">
-        <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">{client.name}</h1>
-        {client.domain && <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{client.domain}</p>}
+        <ClientTitle clientId={id} />
       </header>
 
       <ClientHeadline clientId={id} location={typeof locationParam === "string" ? locationParam : ""} />

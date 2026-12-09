@@ -1,6 +1,9 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { BrandName } from "@/components/site-icon";
+import { EmptyState } from "@/components/empty-state";
+import { Users } from "lucide-react";
 
 export interface CompetitorRow {
   id: string;
@@ -79,11 +82,11 @@ export function CompetitorManager({
       )}
 
       {initialCompetitors.length === 0 ? (
-        <div className="mb-4 card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
+        <EmptyState icon={Users} title="No competitors tracked yet" className="mb-4">
           {readOnly
-            ? "No competitors tracked yet."
-            : "No competitors tracked yet — they're detected automatically from run results, or add one manually below."}
-        </div>
+            ? "They're picked up automatically from the brands AI answers name alongside yours."
+            : "They're detected automatically from run results, or add one below."}
+        </EmptyState>
       ) : (
         <div className="mb-4 overflow-x-auto card xl:overflow-visible [&>table>thead>tr>th:first-child]:rounded-tl-xl [&>table>thead>tr>th:last-child]:rounded-tr-xl">
           <table className="w-full text-sm">
@@ -98,7 +101,9 @@ export function CompetitorManager({
             <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
               {initialCompetitors.map((c) => (
                 <tr key={c.id} className="bg-white dark:bg-zinc-950">
-                  <td className="px-4 py-3 font-medium text-zinc-900 dark:text-zinc-100">{c.name}</td>
+                  <td className="px-4 py-3 font-medium text-zinc-900 dark:text-zinc-100">
+                    <BrandName name={c.name} />
+                  </td>
                   <td className="px-4 py-3 text-zinc-500 dark:text-zinc-400">{c.domain || "—"}</td>
                   {!readOnly && (
                   <td className="px-4 py-3 text-right">

@@ -13,9 +13,12 @@ import { ClientHeadline } from "@/components/client-headline";
 import { SortableTable, type SortableColumn } from "@/components/sortable-table";
 import { tableBox } from "@/components/table-box";
 import { ChangeChip } from "@/components/change-chip";
+import { SiteName } from "@/components/site-icon";
 import { SectionIcon, TileIcon, withIcon } from "@/components/ui-icons";
+import { ClientTitle } from "@/components/client-title";
 import { FileText, Globe, Link, ListOrdered, MapPin, Quote, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
+import { EmptyState, EmptyAction } from "@/components/empty-state";
 
 // The browser tab's title (the client layout puts the client name before it).
 export const metadata: Metadata = { title: "Citations" };
@@ -251,8 +254,7 @@ export default async function ClientCitationsPage({
     <div>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">{client.name}</h1>
-          {client.domain && <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{client.domain}</p>}
+          <ClientTitle clientId={id} />
         </div>
         <div className="flex flex-wrap items-start gap-2">
           {locations.length > 0 && <LocationFilter locations={locations.map((l) => ({ key: l.key, label: l.label }))} />}
@@ -288,21 +290,16 @@ export default async function ClientCitationsPage({
       <>
 
       {summary.answers === 0 ? (
-        <div className="card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
-          No Live Search answers with citations in this range{platformFilter ? " for this platform" : ""}. Citations
-          only come from Live Search, since Training Search answers from the AI&apos;s memory and cites nothing, and
+        <EmptyState
+          icon={Globe}
+          title={`No citations in this range${platformFilter ? " for this platform" : ""}`}
+          action={
+            viewer.role === "TEAM" ? <EmptyAction href={`/clients/${id}/settings`}>Run a Live Search from Settings</EmptyAction> : undefined
+          }
+        >
+          Citations only come from Live Search, since Training Search answers from the AI&apos;s memory and cites nothing, and
           Live Search runs from before November 6, 2026 didn&apos;t save them.
-          {viewer.role === "TEAM" && (
-            <>
-              {" "}
-              Run a Live Search from{" "}
-              <a href={`/clients/${id}/settings`} className="underline">
-                Settings
-              </a>
-              .
-            </>
-          )}
-        </div>
+        </EmptyState>
       ) : (
         <>
           <section className="mb-8 grid gap-3 sm:grid-cols-3">
@@ -392,7 +389,7 @@ export default async function ClientCitationsPage({
                     <>
                       <td className="px-4 py-2 tabular-nums text-zinc-500 dark:text-zinc-400">#{i + 1}</td>
                       <td className="px-4 py-2 font-medium text-zinc-900 dark:text-zinc-100">
-                        {s.domain}
+                        <SiteName domain={s.domain} />
                         {s.isOwn && <YouBadge />}
                       </td>
                       <td className="px-4 py-2 text-right tabular-nums">{s.answers}</td>
@@ -564,7 +561,7 @@ export default async function ClientCitationsPage({
                                 <div className="text-xs break-all text-zinc-400 dark:text-zinc-500">{shortUrl(p.url)}</div>
                               </td>
                               <td className="px-4 py-2 whitespace-nowrap text-zinc-600 dark:text-zinc-400">
-                                {p.domain}
+                                <SiteName domain={p.domain} />
                                 {p.isOwn && <YouBadge />}
                               </td>
                               <td className="px-4 py-2 text-right tabular-nums">{p.answers}</td>
@@ -615,7 +612,7 @@ export default async function ClientCitationsPage({
                         <div className="text-xs break-all text-zinc-400 dark:text-zinc-500">{shortUrl(p.url)}</div>
                       </td>
                       <td className="px-4 py-2 whitespace-nowrap text-zinc-600 dark:text-zinc-400">
-                        {p.domain}
+                        <SiteName domain={p.domain} />
                         {p.isOwn && <YouBadge />}
                       </td>
                       <td className="px-4 py-2 text-right tabular-nums">{p.answers}</td>
@@ -741,7 +738,7 @@ function AllLocations({
                           <tr key={s.domain} className={s.isOwn ? "bg-blue-50 dark:bg-blue-950/40" : "bg-white dark:bg-zinc-950"}>
                             <td className="px-2 py-2 tabular-nums text-zinc-500 dark:text-zinc-400">#{i + 1}</td>
                             <td className="px-2 py-2 font-medium break-all text-zinc-900 dark:text-zinc-100">
-                              {s.domain}
+                              <SiteName domain={s.domain} />
                               {s.isOwn && <YouBadge />}
                             </td>
                             <td className="px-2 py-2 text-right tabular-nums whitespace-nowrap">

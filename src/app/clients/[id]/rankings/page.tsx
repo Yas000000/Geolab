@@ -24,9 +24,12 @@ import { tableBox } from "@/components/table-box";
 import { LocationTabs } from "@/components/location-tabs";
 import { VisibilityCompetitorsCard, type RankingRow } from "@/components/visibility-competitors";
 import { ChangeChip, rankText } from "@/components/change-chip";
+import { BrandName } from "@/components/site-icon";
 import { SectionIcon, TileIcon, withIcon } from "@/components/ui-icons";
+import { ClientTitle } from "@/components/client-title";
 import { ChartLine, Flag, ListOrdered, MapPin, Users } from "lucide-react";
 import type { Metadata } from "next";
+import { EmptyState } from "@/components/empty-state";
 
 // The browser tab's title (the client layout puts the client name before it).
 export const metadata: Metadata = { title: "GEO Rankings" };
@@ -870,8 +873,7 @@ export default async function ClientRankingsPage({
   const header = (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">{client.name}</h1>
-        {client.domain && <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{client.domain}</p>}
+        <ClientTitle clientId={id} />
       </div>
       <div className="flex flex-wrap items-start gap-2">
         {locations.length > 0 && <LocationFilter locations={locations.map((l) => ({ key: l.key, label: l.label }))} />}
@@ -942,7 +944,7 @@ export default async function ClientRankingsPage({
             {views.map((v) => (
               <div key={v.key} className="min-w-0">
                 <h3 className="mb-2 text-base font-semibold text-zinc-900 dark:text-zinc-100">{v.label}</h3>
-                <CompetitorTable data={v.data} platformFilter={platformFilter} limit={10} compact />
+                <CompetitorTable data={v.data} platformFilter={platformFilter} limit={10} compact ownDomain={client.domain} />
               </div>
             ))}
           </div>
@@ -1011,7 +1013,7 @@ export default async function ClientRankingsPage({
         {data.brandTable.length > 0 && data.rankCrawls.length > 0 && (
           <CompetitorRankChart crawls={data.rankCrawls} series={data.rankSeries} brandCount={RANK_CHART_BRANDS} />
         )}
-        <CompetitorTable data={data} platformFilter={platformFilter} limit={15} />
+        <CompetitorTable data={data} platformFilter={platformFilter} limit={15} ownDomain={client.domain} />
         <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
           {data.headlineCrawl ? `From the most recent crawl (${data.headlineCrawl.date}). ` : ""}
           Competitors are detected automatically from run results. Manage the tracked list in{" "}
@@ -1151,9 +1153,9 @@ function PromptRankingTables({ data }: { data: DashboardData }) {
   const { promptRankings, platformsAvailable } = data;
   if (promptRankings.length === 0) {
     return (
-      <div className="card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
-        No completed runs in this range.
-      </div>
+      <EmptyState icon={ListOrdered} title="No completed runs in this range">
+        Try a wider date range.
+      </EmptyState>
     );
   }
   const promptGroups = new Map<string, PromptRankRow[]>();
@@ -1231,18 +1233,20 @@ function CompetitorTable({
   platformFilter,
   limit,
   compact = false,
+  ownDomain = null,
 }: {
   data: DashboardData;
   platformFilter: string | undefined;
   limit: number;
   compact?: boolean;
+  ownDomain?: string | null; // the client's site, for its own row's icon
 }) {
   const { brandTable, hasComparison } = data;
   if (brandTable.length === 0) {
     return (
-      <div className="card px-4 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
-        No completed runs in this range{platformFilter ? " for this platform" : ""}.
-      </div>
+      <EmptyState icon={Users} title={`No completed runs in this range${platformFilter ? " for this platform" : ""}`} compact={compact}>
+        Try a wider date range{platformFilter ? " or all platforms" : ""}.
+      </EmptyState>
     );
   }
   const cell = compact ? "px-2 py-2" : "px-4 py-3";
@@ -1269,7 +1273,7 @@ function CompetitorTable({
               <>
                 <td className={`${cell} tabular-nums text-zinc-500 dark:text-zinc-400`}>#{i + 1}</td>
                 <td className={`${cell} font-medium text-zinc-900 dark:text-zinc-100`}>
-                  {b.name}
+                  <BrandName name={b.name} domain={b.isClientBrand ? ownDomain : null} />
                   {b.isClientBrand && (
                     <span className="ml-2 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-800 dark:bg-blue-900 dark:text-blue-200">
                       You
@@ -1341,7 +1345,9 @@ function BenchmarkBaseline({ benchmarks }: { benchmarks: DashboardData["benchmar
                   <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
                     {snap.competitors.map((c) => (
                       <tr key={c.id} className="bg-white dark:bg-zinc-950">
-                        <td className="px-3 py-1.5 font-medium text-zinc-900 dark:text-zinc-100">{c.name}</td>
+                        <td className="px-3 py-1.5 font-medium text-zinc-900 dark:text-zinc-100">
+                          <BrandName name={c.name} />
+                        </td>
                         <td className="px-3 py-1.5 tabular-nums">{c.position ?? "—"}</td>
                         <td className="px-3 py-1.5 tabular-nums">{c.visibilityPct != null ? `${c.visibilityPct}%` : "—"}</td>
                         <td className="px-3 py-1.5 tabular-nums">{c.sentiment ?? "—"}</td>

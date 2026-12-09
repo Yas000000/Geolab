@@ -100,9 +100,9 @@ export function VisibilityTrendChart({ points, header }: { points: TrendPoint[];
             </g>
           ))}
 
-          {points.length > 1 && <path d={smoothArea(xy, baseY)} fill={`url(#${gradientId})`} stroke="none" />}
+          {points.length > 1 && <path d={smoothArea(xy, baseY)} fill={`url(#${gradientId})`} stroke="none" className="fade-in" />}
           {points.length > 1 && (
-            <path d={smoothPath(xy)} fill="none" stroke={ACCENT} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+            <path d={smoothPath(xy)} pathLength={1} fill="none" stroke={ACCENT} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" className="draw-line" />
           )}
 
           {hoverIdx !== null && (

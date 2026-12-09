@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { Tip } from "@/components/tip";
 
 // A table whose column headers sort it (the user's request, 2026-12-07: sort arrows and headers
 // that stay visible while scrolling). The page builds the cells on the server as usual; this only
@@ -74,8 +75,8 @@ export function SortableTable({
             const cls = `${c.className ?? "px-4 py-2"} ${align} font-medium ${sticky ? `sticky top-0 ${z} ${stickyBg}` : ""}`;
             if (!c.sort) {
               return (
-                <th key={i} className={cls} title={c.title}>
-                  {c.label}
+                <th key={i} className={cls}>
+                  <Tip tip={c.title}>{c.label}</Tip>
                 </th>
               );
             }
@@ -84,9 +85,9 @@ export function SortableTable({
               <th
                 key={i}
                 className={cls}
-                title={c.title}
                 aria-sort={active ? (sort!.dir === "asc" ? "ascending" : "descending") : "none"}
               >
+                <Tip tip={c.title}>
                 <button
                   type="button"
                   onClick={() => setSort({ col: i, dir: next })}
@@ -101,6 +102,7 @@ export function SortableTable({
                     className={`h-3 w-3 flex-none ${active ? "" : "opacity-30 group-hover:opacity-70"}`}
                   />
                 </button>
+                </Tip>
               </th>
             );
           })}

@@ -1,3 +1,5 @@
+import { Tip } from "@/components/tip";
+
 /**
  * A small colored change beside a value in a table (the user's request, 2026-12-07: changes
  * next to their values, in place of separate Change columns). Green better, red worse, gray no
@@ -27,11 +29,8 @@ export function ChangeChip({
   const num = kind === "rank" ? (Number.isInteger(n) ? String(n) : n.toFixed(1)) : n.toFixed(decimals);
   const text =
     kind === "rank" ? (shown > 0 ? `▲${num}` : shown < 0 ? `▼${num}` : "±0") : shown > 0 ? `+${num}pp` : shown < 0 ? `-${num}pp` : "±0pp";
-  return (
-    <span className={`ml-1.5 text-[11px] font-medium tabular-nums ${tone}`} title={title ?? undefined}>
-      {text}
-    </span>
-  );
+  const chip = <span className={`ml-1.5 text-[11px] font-medium tabular-nums ${tone}`}>{text}</span>;
+  return title ? <Tip tip={title}>{chip}</Tip> : chip;
 }
 
 /** A rank as "#2" (or "#2.5" for an average that isn't whole); "—" for none. */

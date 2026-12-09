@@ -1,6 +1,8 @@
 import { ChartPie, Eye, Hash, Link, Medal, Trophy, type LucideIcon } from "lucide-react";
 import { clientHeadline, type HeadlineGroup, type HeadlineMetric, type HeadlineMetricKey } from "@/lib/client-headline";
 import { TileIcon, withIcon } from "@/components/ui-icons";
+import { CountUp } from "@/components/count-up";
+import { Tip } from "@/components/tip";
 
 // "Where you stand": the headline strip at the top of every client tab (src/lib/client-headline.ts
 // has the figures and their rules). One location (or a client without locations): a sentence
@@ -89,15 +91,15 @@ function Change({ metric, label, missing }: { metric: { key: HeadlineMetricKey; 
       : `${v > 0 ? "Up" : "Down"} ${n} percentage points ${label}`;
   return (
     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
-      <span title={title} className={`inline-flex items-center rounded-full px-2 py-0.5 font-semibold tabular-nums ring-1 ring-inset ${tone}`}>
-        {text}
-      </span>
+      <Tip tip={title}>
+        <span className={`inline-flex items-center rounded-full px-2 py-0.5 font-semibold tabular-nums ring-1 ring-inset ${tone}`}>{text}</span>
+      </Tip>
       <span className="text-zinc-500 dark:text-zinc-400">{label}</span>
     </div>
   );
 }
 
-function MetricCell({ g, metricKey, size }: { g: HeadlineGroup; metricKey: HeadlineMetricKey; size: "tile" | "row" }) {
+function MetricCell({ clientId, g, metricKey, size }: { clientId: string; g: HeadlineGroup; metricKey: HeadlineMetricKey; size: "tile" | "row" }) {
   const m = g.metrics[metricKey];
   const metric = { key: metricKey, m };
   return (
@@ -107,7 +109,11 @@ function MetricCell({ g, metricKey, size }: { g: HeadlineGroup; metricKey: Headl
           size === "tile" ? "text-[2.25rem] leading-none" : "text-2xl leading-tight"
         }`}
       >
-        {value(metricKey, m.now)}
+        {m.now == null ? (
+          value(metricKey, m.now)
+        ) : (
+          <CountUp value={m.now} suffix={metricKey === "position" ? "" : "%"} onceKey={`${clientId}:${g.key}:${metricKey}`} />
+        )}
       </div>
       <div className={size === "tile" ? "mt-2.5" : "mt-1.5"}>
         <Change metric={metric} label="since start" missing={g.start ? "Not measured at start" : "No starting point yet"} />
@@ -182,7 +188,7 @@ export async function ClientHeadline({ clientId, location }: { clientId: string;
                   <TileIcon icon={m.icon} />
                   {m.label}
                 </div>
-                <MetricCell g={groups[0]} metricKey={m.key} size="tile" />
+                <MetricCell clientId={clientId} g={groups[0]} metricKey={m.key} size="tile" />
               </div>
             ))}
           </div>
@@ -213,7 +219,7 @@ export async function ClientHeadline({ clientId, location }: { clientId: string;
                   </td>
                   {METRICS.map((m) => (
                     <td key={m.key} className="whitespace-nowrap px-3 py-3.5">
-                      <MetricCell g={g} metricKey={m.key} size="row" />
+                      <MetricCell clientId={clientId} g={g} metricKey={m.key} size="row" />
                     </td>
                   ))}
                 </tr>
