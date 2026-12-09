@@ -17,6 +17,7 @@ import os
 import re
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 
@@ -191,6 +192,17 @@ _LIVE_SEARCH_SYSTEM_PROMPT = _SYSTEM_PROMPT + (
 )
 
 
+# Today's date (the user's request, 2026-12-08). Without it a model guesses the
+# year from where its training data ends and puts that year into its searches:
+# PEI's Live Search that day had ChatGPT (GPT-4o) searching "... 2023" in 18 of
+# 50 answers and Claude "... 2024" in 18 of its 77 searches. With this line
+# ChatGPT searched "... 2026" instead (tested live on 3 of PEI's prompts). The
+# date is the UTC day the run happens.
+def _live_instructions() -> str:
+    today = datetime.now(timezone.utc)
+    return f"{_LIVE_SEARCH_SYSTEM_PROMPT} Today's date is {today:%B} {today.day}, {today.year}."
+
+
 async def query_openai(prompt: str) -> PlatformResult:
     try:
         from openai import AsyncOpenAI
@@ -296,7 +308,7 @@ async def query_openai_live(prompt: str, location: dict | None = None) -> Platfo
         client = AsyncOpenAI(api_key=os.environ["OPENAI_API_KEY"])
         resp = await client.responses.create(
             model="gpt-4o",
-            instructions=_LIVE_SEARCH_SYSTEM_PROMPT,
+            instructions=_live_instructions(),
             tools=[{"type": "web_search", **({"user_location": _user_location(location, True)} if location else {})}],
             input=prompt,
         )
@@ -337,7 +349,7 @@ async def query_claude_live(prompt: str, location: dict | None = None) -> Platfo
             # answer took ~1,400 output tokens in a live test (2026-11-06,
             # stop_reason "max_tokens" at 1024, "end_turn" at 4096).
             max_tokens=4096,
-            system=_located_instructions(_LIVE_SEARCH_SYSTEM_PROMPT, location),
+            system=_located_instructions(_live_instructions(), location),
             messages=[{"role": "user", "content": prompt}],
             # web_search_20250305, not the newer web_search_20260209: tested
             # live side by side 2026-11-06 on the same prompt -- 20260209
@@ -380,7 +392,7 @@ async def query_gemini_live(prompt: str, location: dict | None = None) -> Platfo
                 model="gemini-flash-lite-latest",
                 contents=prompt,
                 config=types.GenerateContentConfig(
-                    system_instruction=_located_instructions(_LIVE_SEARCH_SYSTEM_PROMPT, location),
+                    system_instruction=_located_instructions(_live_instructions(), location),
                     tools=[types.Tool(google_search=types.GoogleSearch())],
                 ),
             )
@@ -513,7 +525,7 @@ async def query_perplexity_live(prompt: str, location: dict | None = None) -> Pl
 
     body = {
         "model": "perplexity/sonar",
-        "instructions": _located_instructions(_LIVE_SEARCH_SYSTEM_PROMPT, location),
+        "instructions": _located_instructions(_live_instructions(), location),
         "input": prompt,
         "tools": [{"type": "web_search", **({"user_location": _user_location(location, False)} if location else {})}],
         "max_output_tokens": 4096,
