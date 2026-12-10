@@ -5,7 +5,7 @@ import { InfoNote } from "@/components/info-note";
 import { PLATFORM_LABEL } from "@/lib/geo-platform-map";
 import { shortUrl, siteDomain } from "@/lib/citations";
 import { backlinkRows, latestCrawl, livePlatforms, locationScopes, pageKey, type BacklinkRow } from "@/lib/backlink-targets";
-import { requireTeamPage } from "@/lib/viewer";
+import { requireTab } from "@/lib/viewer";
 import { ClientHeadline } from "@/components/client-headline";
 import { SortableTable, type SortableColumn } from "@/components/sortable-table";
 import { tableBox } from "@/components/table-box";
@@ -22,11 +22,10 @@ export const metadata: Metadata = { title: "Backlink Targets" };
 
 export const dynamic = "force-dynamic";
 
-// Backlink Targets (team only, its own tab: the user's request, 2026-12-01, first
-// built on the Citations tab). The rules live in src/lib/backlink-targets.ts, shared
-// with the Linking Order fill. Client logins never see it: "backlinks" isn't one of
-// CLIENT_TABS (src/lib/auth.ts), so src/proxy.ts turns them away, and requireTeamPage
-// below does too.
+// Backlink Targets (its own tab: the user's request, 2026-12-01, first built on the
+// Citations tab). The rules live in src/lib/backlink-targets.ts, shared with the Linking
+// Order fill. Team only at first; since 2026-12-09 a client login can be given it in Access
+// (one of CLIENT_TABS, off by default).
 
 const crawlDay = (d: Date) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
@@ -38,7 +37,7 @@ export default async function BacklinkTargetsPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const { id } = await params;
-  await requireTeamPage();
+  const viewer = await requireTab(id, "backlinks");
   const sp = await searchParams;
 
   const client = await prisma.client.findUnique({
@@ -86,7 +85,7 @@ export default async function BacklinkTargetsPage({
         className="mb-5"
         more={
           <>
-            Only your team sees this tab. Each prompt&apos;s rank on every AI platform and the pages on {site} its answers
+            {viewer.role === "TEAM" ? "A client login sees this tab only if it's turned on for them in Access. " : ""}Each prompt&apos;s rank on every AI platform and the pages on {site} its answers
             cite, from the most recent Live Search crawl. A prompt is a backlink target when its answers cite one of your
             pages but it isn&apos;t #1 on every platform. Each page lists the platforms that cited it. Targets come first,
             most room for growth first: those not #1 on the most platforms, then the most places below #1 added up across
@@ -107,7 +106,7 @@ export default async function BacklinkTargetsPage({
               <EmptyState
                 icon={Target}
                 title="No Live Search with citations yet"
-                action={<EmptyAction href={`/clients/${id}/settings`}>Run one from Settings</EmptyAction>}
+                action={viewer.role === "TEAM" ? <EmptyAction href={`/clients/${id}/settings`}>Run one from Settings</EmptyAction> : undefined}
               >
                 Backlink targets come from the sites Live Search answers cite. Training Search cites nothing.
               </EmptyState>

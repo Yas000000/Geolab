@@ -308,7 +308,9 @@ export function ClientAccessEditor({
       <fieldset className="mt-5">
         <legend className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Tabs they can see</legend>
         <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-          Settings is never shown to a client, and on the tabs they see, every button that runs something is hidden.
+          Dashboard, GEO Rankings and Citations start switched on; switch any tab on or off. They open on the first tab
+          they have, the Dashboard when it&apos;s on. Settings is never shown to a client, and on the tabs they see, every
+          button that runs something is hidden.
         </p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {tabs.map((t) => (
@@ -317,12 +319,17 @@ export function ClientAccessEditor({
               className="flex cursor-pointer items-center justify-between gap-3 rounded-md border border-zinc-200 px-3 py-2 text-sm dark:border-zinc-800"
             >
               <span className="text-zinc-800 dark:text-zinc-200">{t.label}</span>
+              {/* An on/off switch (the user's word, 2026-12-09: "toggles"); the real checkbox stays for keyboards and screen readers. */}
               <input
                 type="checkbox"
                 role="switch"
                 checked={chosen.has(t.segment)}
                 onChange={() => toggle(t.segment)}
-                className="h-4 w-4 accent-zinc-900 dark:accent-zinc-100"
+                className="peer sr-only"
+              />
+              <span
+                aria-hidden="true"
+                className="relative inline-flex h-5 w-9 flex-none items-center rounded-full bg-zinc-300 transition-colors peer-checked:bg-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-zinc-900/30 peer-focus-visible:ring-offset-1 after:absolute after:left-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:after:translate-x-4 dark:bg-zinc-700 dark:peer-checked:bg-emerald-500"
               />
             </label>
           ))}

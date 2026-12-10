@@ -14,7 +14,7 @@ import {
   type SearchRow,
   type SearchSummary,
 } from "@/lib/ai-searches";
-import { requireTeamPage } from "@/lib/viewer";
+import { requireTab } from "@/lib/viewer";
 import { ClientHeadline } from "@/components/client-headline";
 import { SortableTable, type SortableColumn } from "@/components/sortable-table";
 import { tableBox } from "@/components/table-box";
@@ -31,10 +31,10 @@ export const metadata: Metadata = { title: "AI Searches" };
 
 export const dynamic = "force-dynamic";
 
-// AI Searches (team only, its own tab: the user's request, 2026-12-08): the web searches each
-// AI platform ran before answering, from the most recent Live Search that recorded them. The
-// rules live in src/lib/ai-searches.ts. Client logins never see it: "searches" isn't one of
-// CLIENT_TABS (src/lib/auth.ts), so src/proxy.ts turns them away, and requireTeamPage below does too.
+// AI Searches (its own tab: the user's request, 2026-12-08): the web searches each AI platform
+// ran before answering, from the most recent Live Search that recorded them. The rules live in
+// src/lib/ai-searches.ts. Team only at first; since 2026-12-09 a client login can be given it
+// in Access (one of CLIENT_TABS, off by default).
 
 const runDay = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
@@ -46,7 +46,7 @@ export default async function AiSearchesPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const { id } = await params;
-  await requireTeamPage();
+  const viewer = await requireTab(id, "searches");
   const sp = await searchParams;
 
   const client = await prisma.client.findUnique({
@@ -107,7 +107,7 @@ export default async function AiSearchesPage({
         className="mb-5"
         more={
           <>
-            Only your team sees this tab. From the most recent Live Search that recorded searches. Live Searches record them
+            {viewer.role === "TEAM" ? "A client login sees this tab only if it's turned on for them in Access. " : ""}From the most recent Live Search that recorded searches. Live Searches record them
             from December 8, 2026 on, so earlier runs have none. An AI can search differently each time it&apos;s asked, so
             read these as examples of how it looks things up, not as fixed keywords. Words the AI added are words in its
             searches that the prompt doesn&apos;t have (leaving out the location&apos;s name, which Live Search asks the AI to
@@ -131,7 +131,7 @@ export default async function AiSearchesPage({
               <EmptyState
                 icon={Search}
                 title="No searches recorded yet"
-                action={<EmptyAction href={`/clients/${id}/settings`}>Run one from Settings</EmptyAction>}
+                action={viewer.role === "TEAM" ? <EmptyAction href={`/clients/${id}/settings`}>Run one from Settings</EmptyAction> : undefined}
               >
                 Live Searches save them from December 8, 2026 on, so the next one fills this tab, whether you run it or it runs on
                 schedule.

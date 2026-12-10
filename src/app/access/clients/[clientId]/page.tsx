@@ -3,14 +3,13 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { requireTeamPage } from "@/lib/viewer";
-import { CLIENT_TABS, cleanTabs } from "@/lib/auth";
+import { CLIENT_DEFAULT_TABS, CLIENT_TABS, cleanTabs } from "@/lib/auth";
 import { ClientAccessEditor } from "@/components/access";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Client access · GEO Reporting Portal" };
 
 // Tabs ticked when a client's login is first set up; the team can change them before creating it.
-const DEFAULT_TABS = ["traffic", "rankings", "citations", "reports"];
 
 export default async function ClientAccessPage({ params }: PageProps<"/access/clients/[clientId]">) {
   await requireTeamPage();
@@ -53,7 +52,7 @@ export default async function ClientAccessPage({ params }: PageProps<"/access/cl
                 : null
             }
             tabs={CLIENT_TABS.map((t) => ({ segment: t.segment, label: t.label }))}
-            defaultTabs={DEFAULT_TABS}
+            defaultTabs={CLIENT_DEFAULT_TABS}
           />
         </section>
       </div>

@@ -13,18 +13,27 @@ import { prisma } from "@/lib/prisma";
 export const SESSION_COOKIE = "geo_session";
 export const SESSION_DAYS = 30;
 
-/** The tabs a client login can be given, in the sidebar's order. Settings is never one of them. */
+/**
+ * The tabs a client login can be given, in the sidebar's order: every tab but Settings, which is
+ * never one of them. A new login starts with CLIENT_DEFAULT_TABS switched on (the user's request,
+ * 2026-12-09: Dashboard, GEO Rankings and Citations); the rest are off until switched on in Access.
+ * The first one a login has is where it opens (homePath), so the Dashboard when it has it.
+ */
 export const CLIENT_TABS = [
-  // Not given to client logins by default (DEFAULT_TABS on the Access page): team only until ticked.
   { segment: "dashboard", label: "Dashboard" },
   { segment: "traffic", label: "GEO Traffic" },
   { segment: "rankings", label: "GEO Rankings" },
   { segment: "citations", label: "Citations" },
+  { segment: "searches", label: "AI Searches" },
+  { segment: "backlinks", label: "Backlink Targets" },
   { segment: "outreach", label: "Outreach Plan" },
   { segment: "competitors", label: "Competitors" },
   { segment: "reports", label: "Reports" },
 ] as const;
 export type ClientTab = (typeof CLIENT_TABS)[number]["segment"];
+
+/** Switched on for a new client login (the Access page's starting choice). */
+export const CLIENT_DEFAULT_TABS: ClientTab[] = ["dashboard", "rankings", "citations"];
 const TAB_SET = new Set<string>(CLIENT_TABS.map((t) => t.segment));
 
 /** Keeps only real client tabs, in sidebar order. */
