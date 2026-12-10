@@ -10,10 +10,23 @@ import { MenuSelect } from "@/components/menu-select";
  * page for that location alone. The choice is the `location` URL param, which the tab links
  * carry (client-nav.tsx).
  */
-export function LocationFilter({ locations }: { locations: { key: string; label: string }[] }) {
+/**
+ * `includeAll` false (the Dashboard, which never blends locations): no "All locations", and
+ * `fallback` is the one shown when the URL names none.
+ */
+export function LocationFilter({
+  locations,
+  includeAll = true,
+  fallback = "",
+}: {
+  locations: { key: string; label: string }[];
+  includeAll?: boolean;
+  fallback?: string;
+}) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const current = searchParams.get("location") ?? "";
+  const asked = searchParams.get("location") ?? "";
+  const current = includeAll || locations.some((l) => l.key === asked) ? asked : fallback;
 
   function handleChange(value: string) {
     const params = new URLSearchParams(searchParams.toString());
@@ -31,7 +44,7 @@ export function LocationFilter({ locations }: { locations: { key: string; label:
       onSelect={handleChange}
       align="right"
       icon={<MapPin aria-hidden="true" className="h-4 w-4 flex-none text-zinc-400" />}
-      options={[{ value: "", label: "All locations" }, ...locations.map((l) => ({ value: l.key, label: l.label }))]}
+      options={[...(includeAll ? [{ value: "", label: "All locations" }] : []), ...locations.map((l) => ({ value: l.key, label: l.label }))]}
     />
   );
 }

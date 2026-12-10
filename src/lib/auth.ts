@@ -15,6 +15,8 @@ export const SESSION_DAYS = 30;
 
 /** The tabs a client login can be given, in the sidebar's order. Settings is never one of them. */
 export const CLIENT_TABS = [
+  // Not given to client logins by default (DEFAULT_TABS on the Access page): team only until ticked.
+  { segment: "dashboard", label: "Dashboard" },
   { segment: "traffic", label: "GEO Traffic" },
   { segment: "rankings", label: "GEO Rankings" },
   { segment: "citations", label: "Citations" },

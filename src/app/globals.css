@@ -143,6 +143,48 @@
   }
 }
 
+/* Bars grow from their baseline once (the Dashboard tab, 2026-12-09): grow-bar upward,
+   grow-bar-x from the left. Off for reduced motion and in print, like draw-line. */
+@utility grow-bar {
+  transform-origin: bottom;
+  animation: grow-bar 700ms cubic-bezier(0.33, 1, 0.68, 1) both;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+  @media print {
+    animation: none;
+  }
+}
+
+@utility grow-bar-x {
+  transform-origin: left;
+  animation: grow-bar-x 700ms cubic-bezier(0.33, 1, 0.68, 1) both;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+  @media print {
+    animation: none;
+  }
+}
+
+@keyframes grow-bar {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes grow-bar-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: none;
+  }
+}
+
 @keyframes draw-line {
   from {
     stroke-dashoffset: 1;
