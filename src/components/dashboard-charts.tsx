@@ -14,19 +14,26 @@ import { labelStride, useChartWidth } from "@/lib/use-chart-width";
 //   - brands: the GEO Rankings charts' own slots (SLOTS), the client always blue, its three most
 //     visible competitors orange, aqua and yellow, every other brand gray. A brand keeps its
 //     color in every chart here.
-//   - the three measures: Visibility blue, Top 3 green, Citing your site pink, the same in the
-//     dials and the per-platform bars.
+//   - the three measures in the per-platform bars: Visibility blue, Top 3 green, Citing your
+//     site pink.
+//   - the three dials: green when the figure is up since the start, black (white in dark mode)
+//     when it's flat, down or has no starting point (the user's request, 2026-12-10). The dial's
+//     label and its change chip name the measure, so the color only says up or not.
 //   - ordered steps (where you rank, what backs a mention): one hue from strong to light, gray
-//     for none.
+//     for none. The prompt grid's steps are green (the user's request, 2026-12-10).
 // Every chart has a legend or names on its marks and a hover readout; figures are printed.
 // Client-facing copy, house style: no em dashes, no Oxford commas.
 
 export const METRIC = {
-  visibility: { label: "Visibility", stroke: "stroke-[#2a78d6] dark:stroke-[#3987e5]", bg: "bg-[#2a78d6] dark:bg-[#3987e5]" },
-  top3: { label: "Top 3", stroke: "stroke-[#008300] dark:stroke-[#0ca30c]", bg: "bg-[#008300] dark:bg-[#0ca30c]" },
-  citing: { label: "Citing your site", stroke: "stroke-[#e87ba4] dark:stroke-[#d55181]", bg: "bg-[#e87ba4] dark:bg-[#d55181]" },
+  visibility: { label: "Visibility", bg: "bg-[#2a78d6] dark:bg-[#3987e5]" },
+  top3: { label: "Top 3", bg: "bg-[#008300] dark:bg-[#0ca30c]" },
+  citing: { label: "Citing your site", bg: "bg-[#e87ba4] dark:bg-[#d55181]" },
 } as const;
 export type MetricKey = keyof typeof METRIC;
+
+/** A dial's arc: green when up since the start (the same "up" as its change chip), else black. */
+const DIAL_UP = "stroke-[#008300] dark:stroke-[#0ca30c]";
+const DIAL_NOT_UP = "stroke-zinc-900 dark:stroke-zinc-100";
 
 const GRAY_BG = "bg-zinc-300 dark:bg-zinc-700";
 const TRACK = "stroke-zinc-100 dark:stroke-zinc-800";
@@ -105,6 +112,7 @@ export function Dial({
 }) {
   const m = METRIC[metric];
   const v = value ?? 0;
+  const up = change != null && change >= 0.05;
   const tip = polar(180 - (Math.max(0, Math.min(100, v)) / 100) * 180);
   return (
     <div className="flex flex-col items-center">
@@ -117,7 +125,7 @@ export function Dial({
         })}
         {value != null && v > 0 && (
           <>
-            <path d={arcPath(v)} pathLength={1} fill="none" strokeWidth={11} strokeLinecap="round" className={`draw-line ${m.stroke}`} />
+            <path d={arcPath(v)} pathLength={1} fill="none" strokeWidth={11} strokeLinecap="round" className={`draw-line ${up ? DIAL_UP : DIAL_NOT_UP}`} />
             <circle cx={tip.x} cy={tip.y} r={3.2} className="fade-in fill-white dark:fill-zinc-950" />
           </>
         )}
@@ -680,10 +688,12 @@ export function BackingBars({
 // ---------------------------------------------------------------------------------------------
 // Every prompt on every platform: one small square each
 
+// Shades of green, strongest for #1 (validated as an ordinal ramp on the white card and the
+// dark card, 2026-12-10).
 const CELL_STEPS = [
-  { test: (v: number) => v === 1, label: "#1", className: "bg-[#1c5cab] dark:bg-[#9ec5f4]" },
-  { test: (v: number) => v === 2 || v === 3, label: "#2 or #3", className: "bg-[#3987e5] dark:bg-[#5598e7]" },
-  { test: (v: number) => v > 3, label: "Lower down", className: "bg-[#86b6ef] dark:bg-[#256abf]" },
+  { test: (v: number) => v === 1, label: "#1", className: "bg-[#006300] dark:bg-[#93d493]" },
+  { test: (v: number) => v === 2 || v === 3, label: "#2 or #3", className: "bg-[#2e9a2e] dark:bg-[#3aa83a]" },
+  { test: (v: number) => v > 3, label: "Lower down", className: "bg-[#7cc77c] dark:bg-[#1d6b1d]" },
 ];
 
 export function PromptGrid({
