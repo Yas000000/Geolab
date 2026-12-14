@@ -121,9 +121,10 @@ async function runClientReusingPrompts(
 
 /**
  * Runs one client's recurring scheduled check, triggered by the Queues
- * consumer (src/app/api/queues/run-scheduled-client/route.ts).
+ * consumer (src/app/api/queues/run-scheduled-client/route.ts). Returns the result so the
+ * consumer can email the team when it failed (src/lib/run-emails.ts).
  */
-export async function runScheduledClient(clientId: string): Promise<void> {
+export async function runScheduledClient(clientId: string): Promise<RunReusingPromptsResult> {
   // A client can have its scheduled runs be Live Search (multi-location clients:
   // monthly Live Searches, the user's plan 2026-11-18); Training Search otherwise.
   const live = (await prisma.client.findUnique({ where: { id: clientId }, select: { scheduledLiveSearch: true } }))
@@ -135,6 +136,7 @@ export async function runScheduledClient(clientId: string): Promise<void> {
     const detail = result.reason === "pipeline_failed" ? ` (run ${result.runId}${result.error ? `: ${result.error}` : ""})` : "";
     console.log(`[scheduled-run] client ${clientId} did not run: ${result.reason}${detail}`);
   }
+  return result;
 }
 
 /**

@@ -22,6 +22,11 @@ export const SCHEDULED_RUN_SPACING_MINUTES = 10;
 // failed saving its answers.
 export const FIRST_SCHEDULED_RUN_DELAY_MINUTES = 5;
 
+// Minutes after the night's last run starts before the team's summary email goes out (2026-12-14).
+// A run ends within its 800-second maxDuration (13.3 minutes), so 20 minutes on, every run
+// has finished, failed or been stopped by the platform.
+export const ROUND_SUMMARY_AFTER_LAST_START_MINUTES = 20;
+
 export const SCHEDULE_NOTE =
   `Scheduled runs start after 9:00 UTC. When several clients are due the same night, ` +
   `they start ${SCHEDULED_RUN_SPACING_MINUTES} minutes apart so the AI platforms aren't asked everything at once.`;

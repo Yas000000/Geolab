@@ -2,7 +2,12 @@ import { prisma } from "@/lib/prisma";
 import { isDue } from "@/lib/due-clients";
 import { clientsDueForCrawlCheck, runCrawlCheck } from "@/lib/crawl-check";
 import { send } from "@vercel/queue";
-import { FIRST_SCHEDULED_RUN_DELAY_MINUTES, SCHEDULED_RUN_SPACING_MINUTES } from "@/lib/schedule-options";
+import {
+  FIRST_SCHEDULED_RUN_DELAY_MINUTES,
+  ROUND_SUMMARY_AFTER_LAST_START_MINUTES,
+  SCHEDULED_RUN_SPACING_MINUTES,
+} from "@/lib/schedule-options";
+import type { RoundSummaryJob } from "@/lib/run-emails";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -54,6 +59,26 @@ export async function GET(request: Request): Promise<Response> {
     );
   }
 
+  // The team's summary email for the night (src/lib/run-emails.ts), queued for once the last
+  // run has had time to end. Only on nights something ran: the 1st and 15th, and retry nights.
+  let summaryDelayMinutes: number | null = null;
+  if (due.length > 0) {
+    summaryDelayMinutes =
+      FIRST_SCHEDULED_RUN_DELAY_MINUTES + (due.length - 1) * SCHEDULED_RUN_SPACING_MINUTES + ROUND_SUMMARY_AFTER_LAST_START_MINUTES;
+    const job: RoundSummaryJob = { kind: "round-summary", day, clientIds: due.map((c) => c.id) };
+    // An email mustn't stop the crawler checks below, so a queue error here is only logged.
+    try {
+      await send("llm-pipeline-jobs", job, {
+        delaySeconds: summaryDelayMinutes * 60,
+        retentionSeconds: Math.min(7 * 24 * 3600, summaryDelayMinutes * 60 + 24 * 3600),
+        idempotencyKey: `round-summary:${day}`,
+      });
+    } catch (err) {
+      console.error("[cron/nightly] the summary email job wasn't queued:", err);
+      summaryDelayMinutes = null;
+    }
+  }
+
   // Monthly AI crawler access check, same non-MANUAL gate as the runs above.
   // Short calls (three vendor requests in parallel per client), so they run
   // here directly rather than through the queue.
@@ -66,6 +91,7 @@ export async function GET(request: Request): Promise<Response> {
     enqueued: due.length,
     firstRunDelayMinutes: FIRST_SCHEDULED_RUN_DELAY_MINUTES,
     spacingMinutes: SCHEDULED_RUN_SPACING_MINUTES,
+    summaryDelayMinutes,
     crawlDue: crawlDue.length,
     crawlChecked,
   });
