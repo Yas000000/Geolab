@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { getTrackedPromptSet, samePromptList, saveTrackedPrompts } from "@/lib/tracked-prompts";
 import { dedupePrompts, parsePromptsText, promptKey } from "@/lib/parse-prompts";
 import { requireTeam } from "@/lib/viewer";
+import { deletePrompts } from "@/lib/delete-prompts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -60,4 +61,20 @@ export async function PUT(request: Request, ctx: RouteContext<"/api/clients/[id]
   await saveTrackedPrompts(id, `${client.name} — prompt list edited ${new Date().toISOString()}`, withLocations);
 
   return Response.json({ count: prompts.length, added, removed, duplicates, unchanged: false });
+}
+
+/**
+ * Deletes prompts for good, from the GEO Rankings page: body { texts: string[] }.
+ * Team only. See deletePrompts for what goes and what stays.
+ */
+export async function DELETE(request: Request, ctx: RouteContext<"/api/clients/[id]/prompts">): Promise<Response> {
+  const viewer = await requireTeam();
+  if (viewer instanceof Response) return viewer;
+  const { id } = await ctx.params;
+  const body = (await request.json().catch(() => ({}))) as { texts?: unknown };
+  const texts = Array.isArray(body.texts) ? body.texts.filter((t): t is string => typeof t === "string") : [];
+
+  const result = await deletePrompts(id, texts);
+  if (!result.ok) return Response.json({ error: result.error }, { status: result.status });
+  return Response.json(result);
 }

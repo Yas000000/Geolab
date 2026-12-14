@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { competitorStats } from "@/lib/competitor-table";
@@ -30,6 +30,7 @@ import { ClientTitle } from "@/components/client-title";
 import { ChartLine, Flag, ListOrdered, MapPin, Users } from "lucide-react";
 import type { Metadata } from "next";
 import { EmptyState } from "@/components/empty-state";
+import { PromptDeleteProvider, PromptPick } from "@/components/prompt-delete";
 
 // The browser tab's title (the client layout puts the client name before it).
 export const metadata: Metadata = { title: "GEO Rankings" };
@@ -827,7 +828,7 @@ export default async function ClientRankingsPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const { id } = await params;
-  await requireTab(id, "rankings");
+  const viewer = await requireTab(id, "rankings");
   const sp = await searchParams;
   const model = sp.model;
   const platformFilter = typeof model === "string" && model ? model : undefined;
@@ -883,6 +884,15 @@ export default async function ClientRankingsPage({
     </header>
   );
   const headline = <ClientHeadline clientId={id} location={locationParam} />;
+  // Tick prompts to delete them for good: the team only (the user's request, 2026-12-14).
+  const deletable = (tables: ReactNode) =>
+    viewer.role === "TEAM" ? (
+      <PromptDeleteProvider clientId={id} clientName={client.name} hasLocations={client.locations.length > 0}>
+        {tables}
+      </PromptDeleteProvider>
+    ) : (
+      tables
+    );
 
   // All locations: each one side by side.
   if (locations.length > 0 && !selected) {
@@ -920,6 +930,7 @@ export default async function ClientRankingsPage({
           <InfoNote className="mb-3" more={COMMON_NOTE}>
             Each location&apos;s answers, searched as if from there. Pick a tab to see its prompts.
           </InfoNote>
+          {deletable(
           <LocationTabs tabs={views.map((v) => ({ key: v.key, label: v.label }))}>
             {views.map((v) => {
               const note = changeNote(v.data);
@@ -932,7 +943,8 @@ export default async function ClientRankingsPage({
                 </div>
               );
             })}
-          </LocationTabs>
+          </LocationTabs>,
+          )}
         </section>
 
         <section className="mb-8">
@@ -1002,7 +1014,7 @@ export default async function ClientRankingsPage({
         <InfoNote className="mb-3" more={`${COMMON_NOTE} ${changeNote(data).more ?? ""}`.trim()}>
           {changeNote(data).lead}
         </InfoNote>
-        <PromptRankingTables data={data} />
+        {deletable(<PromptRankingTables data={data} />)}
       </section>
 
       <section>
@@ -1196,7 +1208,12 @@ function PromptRankingTables({ data }: { data: DashboardData }) {
                 values: [p.text, ...platformsAvailable.map((pl) => p.platforms[pl]?.avgRank ?? null), ...PP_COLUMNS.map((c) => c.pct(p))],
                 cells: (
                   <>
-                    <td className={`${PROMPT_COL} bg-white px-4 py-2 text-zinc-700 dark:bg-zinc-950 dark:text-zinc-300`}>{p.text}</td>
+                    <td className={`${PROMPT_COL} bg-white px-4 py-2 text-zinc-700 dark:bg-zinc-950 dark:text-zinc-300`}>
+                      <div className="flex items-start gap-2">
+                        <PromptPick text={p.text} />
+                        <span>{p.text}</span>
+                      </div>
+                    </td>
                     {platformsAvailable.map((pl) => {
                       const cell = p.platforms[pl];
                       return (
