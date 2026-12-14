@@ -43,6 +43,9 @@ class SerpResult:
     citations: list = field(default_factory=list)  # [{"url", "title", "domain"}], in the answer's order
     searches: int = 0  # SerpApi searches this used (cached and failed ones are free)
     error: str | None = None  # the search failed: the answer is left out, not counted as "not shown"
+    # Google only: the regular results on the same search's first page, [{"position", "url", "title",
+    # "domain"}] (ads and map listings aren't among them); None when that search itself failed.
+    organic: list | None = None
 
 
 def _domain_of(url: str) -> str:
@@ -125,6 +128,23 @@ def to_markdown(blocks: list | None) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(_render(blocks))).strip()
 
 
+def _organic(results: list | None) -> list[dict]:
+    """Google's regular results on the page, by position (the user asked for these, 2026-12-14)."""
+    out, seen = [], set()
+    for i, r in enumerate(sorted(results or [], key=lambda r: r.get("position") or 0)):
+        url = (r.get("link") or "").strip()
+        if not url or url in seen:
+            continue
+        seen.add(url)
+        out.append({
+            "position": r.get("position") or i + 1,
+            "url": url,
+            "title": _clean(r.get("title")) or None,
+            "domain": _domain_of(url),
+        })
+    return out
+
+
 def _citations(references: list | None) -> list[dict]:
     """The answer's sources in its own order, one per page."""
     out, seen = [], set()
@@ -193,28 +213,31 @@ async def google_ai_overview(http: httpx.AsyncClient, prompt: str, location: dic
         "gl": (location or {}).get("country", DEFAULT_COUNTRY).lower(),
     }
     searches = 0
+    organic = None
     try:
         data = await _search_located(http, params, (location or {}).get("label"))
         searches += 0 if data.get("_empty") else 1
+        # The same page's regular results: no extra search.
+        organic = _organic(data.get("organic_results"))
         overview = data.get("ai_overview")
         if not overview:
-            return SerpResult(engine, False, "", searches=searches)
+            return SerpResult(engine, False, "", searches=searches, organic=organic)
         if overview.get("page_token") and not overview.get("text_blocks"):
             # Lazy-loaded: fetch it now, before the token expires (about a minute).
             follow = await _search(http, {"engine": "google_ai_overview", "page_token": overview["page_token"]})
             searches += 0 if follow.get("_empty") else 1
             overview = follow.get("ai_overview") or {}
             if not overview.get("text_blocks"):
-                return SerpResult(engine, False, "", searches=searches,
+                return SerpResult(engine, False, "", searches=searches, organic=organic,
                                   error=overview.get("error") or "Google announced an AI Overview but it didn't load")
         if overview.get("error"):
-            return SerpResult(engine, False, "", searches=searches, error=str(overview["error"]))
+            return SerpResult(engine, False, "", searches=searches, organic=organic, error=str(overview["error"]))
         text = to_markdown(overview.get("text_blocks"))
         if not text:
-            return SerpResult(engine, False, "", searches=searches)
-        return SerpResult(engine, True, text, _citations(overview.get("references")), searches)
+            return SerpResult(engine, False, "", searches=searches, organic=organic)
+        return SerpResult(engine, True, text, _citations(overview.get("references")), searches, organic=organic)
     except SerpApiError as e:
-        return SerpResult(engine, False, "", searches=searches, error=str(e))
+        return SerpResult(engine, False, "", searches=searches, organic=organic, error=str(e))
 
 
 async def bing_copilot(http: httpx.AsyncClient, prompt: str, location: dict | None) -> SerpResult:

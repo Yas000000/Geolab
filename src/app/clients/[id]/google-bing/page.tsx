@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { Globe } from "lucide-react";
@@ -10,13 +11,17 @@ import {
   ENGINES,
   ENGINE_LABEL,
   engineSummary,
+  organicSummary,
+  previousOrganicSummary,
   previousSummary,
   serpRows,
   serpScopes,
   serpStatus,
   type EngineSummary,
+  type OrganicSummary,
   type SerpCell,
   type SerpRow,
+  type SerpSource,
 } from "@/lib/serp-results";
 import type { SerpEngine } from "@/generated/prisma/client";
 import { ClientTitle } from "@/components/client-title";
@@ -85,6 +90,7 @@ export default async function GoogleBingPage({
           now: engineSummary(rows, engine),
           before: previousSummary(rows, engine, status.previous?.id),
         })),
+        organic: { now: organicSummary(rows), before: previousOrganicSummary(rows, status.previous?.id) },
       };
     }),
   );
@@ -129,7 +135,10 @@ export default async function GoogleBingPage({
             {site ? ` or writes ${site}` : ""}, or when one of its sources is {client.name}&apos;s own site, the same rule as
             the rest of the portal; a mention only in the sources ranks #1. SerpApi sometimes drops a company&apos;s name from
             an AI Overview list (shown as [name missing]), so a source can be the only sign {client.name} was recommended.
-            Like any AI answer, these change from one search to the next.
+            Google organic is where {site ?? `${client.name}'s site`} ranks among the regular results on the first page of the
+            same Google search (about 8 to 10 results; ads and map listings aren&apos;t among them), at no extra cost. The
+            prompts are long questions, so it isn&apos;t a keyword ranking. Like any AI answer, these change from one search
+            to the next.
           </>
         }
       >
@@ -170,16 +179,26 @@ export default async function GoogleBingPage({
           const sections = views.map((v) => (
             <section key={v.key}>
               {v.label && views.length === 1 && <h3 className="mb-2 text-base font-semibold text-zinc-900 dark:text-zinc-100">{v.label}</h3>}
-              <div className="mb-6 grid gap-4 md:grid-cols-2">
+              <div className="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {/* In the table's column order: the Google search's two results, then Bing. */}
                 {v.summaries.map((s) => (
-                  <SummaryCard
-                    key={s.engine}
-                    engine={s.engine}
-                    now={s.now}
-                    before={s.before}
-                    beforeDate={status.previous ? day(status.previous.startedAt) : null}
-                    clientName={client.name}
-                  />
+                  <Fragment key={s.engine}>
+                    <SummaryCard
+                      engine={s.engine}
+                      now={s.now}
+                      before={s.before}
+                      beforeDate={status.previous ? day(status.previous.startedAt) : null}
+                      clientName={client.name}
+                    />
+                    {s.engine === "GOOGLE_AI_OVERVIEW" && (
+                      <OrganicCard
+                        now={v.organic.now}
+                        before={v.organic.before}
+                        beforeDate={status.previous ? day(status.previous.startedAt) : null}
+                        siteName={site ?? `${client.name}'s site`}
+                      />
+                    )}
+                  </Fragment>
                 ))}
               </div>
               <AnswerTable rows={v.rows} clientName={client.name} isClient={isClient} site={site} />
@@ -240,6 +259,51 @@ function SummaryCard({
   );
 }
 
+/** Where the client's own site sits in the same Google searches' page-1 regular results. */
+function OrganicCard({
+  now: s,
+  before,
+  beforeDate,
+  siteName,
+}: {
+  now: OrganicSummary;
+  before: OrganicSummary | null;
+  beforeDate: string | null;
+  siteName: string;
+}) {
+  return (
+    <div className="card px-5 py-4">
+      <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Google organic</h3>
+      {s.searched === 0 ? (
+        <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+          Not collected in this check. The next check adds Google&apos;s page-1 results.
+        </p>
+      ) : (
+        <>
+          <p className="mt-2 flex items-baseline gap-2">
+            <span className="text-3xl font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">{pct(s.onPage1, s.searched)}</span>
+            <span className="text-sm text-zinc-600 dark:text-zinc-400">
+              of searches show {siteName} on page 1 ({s.onPage1} of {s.searched})
+            </span>
+          </p>
+          <ul className="mt-2 space-y-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+            <li>
+              #1 in {s.first}
+              {s.averagePosition != null && <>, average position #{s.averagePosition.toFixed(1).replace(/\.0$/, "")}</>}
+            </li>
+            <li>Google&apos;s regular results, from the same search as the AI Overview</li>
+            {before && beforeDate && (
+              <li className="text-zinc-500 dark:text-zinc-500">
+                Check of {beforeDate}: {pct(before.onPage1, before.searched)} ({before.onPage1} of {before.searched})
+              </li>
+            )}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
 function AnswerTable({
   rows,
   clientName,
@@ -253,23 +317,43 @@ function AnswerTable({
 }) {
   // Sorts by where the answer ranks the client, best first; not mentioned, no overview and failed last.
   const sortValue = (c: SerpCell | undefined) => (c && !c.error && c.mentioned ? (c.rank ?? 1) : null);
+  const engineColumn = (e: SerpEngine) => ({
+    label: ENGINE_LABEL[e],
+    className: "min-w-[16rem] px-3 py-2",
+    sort: "asc" as const,
+    title: `Sort by where ${ENGINE_LABEL[e]} ranks ${clientName}`,
+  });
+  const cellsFor = (cells: SerpRow["cells"]) => (
+    <>
+      <CellView engine="GOOGLE_AI_OVERVIEW" cell={cells.GOOGLE_AI_OVERVIEW} clientName={clientName} isClient={isClient} site={site} />
+      <OrganicCellView cell={cells.GOOGLE_AI_OVERVIEW} site={site} clientName={clientName} />
+      <CellView engine="BING_COPILOT" cell={cells.BING_COPILOT} clientName={clientName} isClient={isClient} site={site} />
+    </>
+  );
   return (
     <div className={tableBox(true)}>
       <SortableTable
         sticky
         columns={[
           { label: "Prompt", className: "min-w-[14rem] px-4 py-2", sort: "asc" },
-          ...ENGINES.map((e) => ({
-            label: ENGINE_LABEL[e],
-            className: "min-w-[16rem] px-3 py-2",
+          engineColumn("GOOGLE_AI_OVERVIEW"),
+          {
+            label: "Google organic",
+            className: "min-w-[9rem] px-3 py-2",
             sort: "asc" as const,
-            title: `Sort by where ${ENGINE_LABEL[e]} ranks ${clientName}`,
-          })),
+            title: `Sort by where ${site ?? clientName} ranks on Google's page 1`,
+          },
+          engineColumn("BING_COPILOT"),
         ]}
         rows={rows.map((r) => ({
           key: r.key,
           className: "bg-white dark:bg-zinc-950",
-          values: [r.text, ...ENGINES.map((e) => sortValue(r.cells[e]))],
+          values: [
+            r.text,
+            sortValue(r.cells.GOOGLE_AI_OVERVIEW),
+            r.cells.GOOGLE_AI_OVERVIEW?.organicRank ?? null,
+            sortValue(r.cells.BING_COPILOT),
+          ],
           cells: (
             <>
               <td className="px-4 py-3 align-top text-zinc-700 dark:text-zinc-300">
@@ -280,9 +364,7 @@ function AnswerTable({
                   </div>
                 )}
               </td>
-              {ENGINES.map((e) => (
-                <CellView key={e} engine={e} cell={r.cells[e]} clientName={clientName} isClient={isClient} site={site} />
-              ))}
+              {cellsFor(r.cells)}
             </>
           ),
           sub: r.earlier.map((x) => ({
@@ -293,9 +375,7 @@ function AnswerTable({
                 <td className="px-4 py-3 pl-9 align-top text-xs text-zinc-500 dark:text-zinc-400">
                   Check of <span className="font-medium text-zinc-700 dark:text-zinc-300">{day(x.date)}</span>
                 </td>
-                {ENGINES.map((e) => (
-                  <CellView key={e} engine={e} cell={x.cells[e]} clientName={clientName} isClient={isClient} site={site} />
-                ))}
+                {cellsFor(x.cells)}
               </>
             ),
           })),
@@ -370,31 +450,82 @@ function CellView({
         <div className="mt-2 max-h-96 overflow-y-auto rounded-md border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900">
           <AnswerText text={cell.text} />
           {cell.sources.length > 0 && (
-            <ol className="mt-3 space-y-1 border-t border-zinc-200 pt-2 dark:border-zinc-800">
-              {cell.sources.map((s) => {
-                const own = isOwnSite(s.domain, site);
-                return (
-                  <li key={s.position} className="flex gap-1.5 leading-snug">
-                    <span className="w-5 flex-none text-right tabular-nums text-zinc-400">{s.position}.</span>
-                    <a
-                      href={s.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={`min-w-0 break-words hover:underline ${
-                        own ? "font-semibold text-blue-700 dark:text-blue-300" : "text-zinc-700 dark:text-zinc-300"
-                      }`}
-                    >
-                      {s.title || s.domain}
-                      <span className="ml-1 font-normal text-zinc-400">{s.domain}</span>
-                    </a>
-                  </li>
-                );
-              })}
-            </ol>
+            <SourceList sources={cell.sources} site={site} className="mt-3 border-t border-zinc-200 pt-2 dark:border-zinc-800" />
           )}
         </div>
       </details>
     </td>
+  );
+}
+
+/** Google's page-1 regular results for the same search: where the client's own site ranks, and the list. */
+function OrganicCellView({ cell, site, clientName }: { cell: SerpCell | undefined; site: string | null; clientName: string }) {
+  if (!cell || cell.organic === null) {
+    return (
+      <td className="px-3 py-3 align-top">
+        <Tip tip={cell?.error ? `The search failed: ${cell.error}` : "Not collected in this check"}>
+          <span className="text-xs text-zinc-400 dark:text-zinc-600">n/a</span>
+        </Tip>
+      </td>
+    );
+  }
+  const n = cell.organic.length;
+  const siteName = site ?? `${clientName}'s site`;
+  return (
+    <td className="px-3 py-3 align-top">
+      {cell.organicRank != null ? (
+        <Tip tip={`${siteName}'s best position among Google's ${n} regular results on page 1`}>
+          <span
+            className={`inline-block rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
+              cell.organicRank === 1
+                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                : "bg-zinc-100 text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300"
+            }`}
+          >
+            #{cell.organicRank}
+          </span>
+        </Tip>
+      ) : (
+        <span className="text-xs text-zinc-500 dark:text-zinc-400">{n ? "Not on page 1" : "No results"}</span>
+      )}
+      {n > 0 && (
+        <details className="mt-1.5 text-xs">
+          <summary className="cursor-pointer select-none text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200">
+            Page 1 ({n} {n === 1 ? "result" : "results"})
+          </summary>
+          <div className="mt-2 max-h-96 overflow-y-auto rounded-md border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900">
+            <SourceList sources={cell.organic} site={site} />
+          </div>
+        </details>
+      )}
+    </td>
+  );
+}
+
+/** A numbered list of pages (an answer's sources or Google's results), the client's own site in bold blue. */
+function SourceList({ sources, site, className = "" }: { sources: SerpSource[]; site: string | null; className?: string }) {
+  return (
+    <ol className={`space-y-1 ${className}`}>
+      {sources.map((s) => {
+        const own = isOwnSite(s.domain, site);
+        return (
+          <li key={`${s.position}-${s.url}`} className="flex gap-1.5 leading-snug">
+            <span className="w-5 flex-none text-right tabular-nums text-zinc-400">{s.position}.</span>
+            <a
+              href={s.url}
+              target="_blank"
+              rel="noreferrer"
+              className={`min-w-0 break-words hover:underline ${
+                own ? "font-semibold text-blue-700 dark:text-blue-300" : "text-zinc-700 dark:text-zinc-300"
+              }`}
+            >
+              {s.title || s.domain}
+              <span className="ml-1 font-normal text-zinc-400">{s.domain}</span>
+            </a>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

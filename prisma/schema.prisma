@@ -679,6 +679,10 @@ model SerpAnswer {
   rank       Int?            // where it ranks the client; cited but not named = 1 (the portal's rule)
   brands     String[]        // the names the answer recommends, in order
   sources    Json            // [{position, url, title, domain}], in the answer's order
+  // Google rows only (the user's request, 2026-12-14): the same search's page-1 regular results,
+  // [{position, url, title, domain}]; null when not collected (Copilot, checks before this, a failed search).
+  organic    Json?
+  organicRank Int?           // the client's own site's best position among them; null = not on page 1
   createdAt  DateTime        @default(now())
 
   @@index([checkId])

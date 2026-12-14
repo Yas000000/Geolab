@@ -36,6 +36,8 @@ export interface SerpCell {
   brands: string[];
   sources: SerpSource[];
   text: string;
+  organic: SerpSource[] | null; // Google only: the same search's page-1 regular results; null = not collected
+  organicRank: number | null; // the client's own site's best position among them
 }
 
 type Cells = Partial<Record<SerpEngine, SerpCell>>;
@@ -55,6 +57,13 @@ export interface EngineSummary {
   cited: number;
   averageRank: number | null; // over the answers that mention the client
   failed: number;
+}
+
+export interface OrganicSummary {
+  searched: number; // Google searches whose page-1 results were collected
+  onPage1: number; // the client's own site among them
+  first: number; // ... at #1
+  averagePosition: number | null; // over the searches it's on page 1 for
 }
 
 export interface SerpScope {
@@ -114,6 +123,8 @@ function toCell(a: {
   brands: string[];
   sources: unknown;
   text: string;
+  organic: unknown;
+  organicRank: number | null;
 }): SerpCell {
   return {
     shown: a.shown,
@@ -125,6 +136,8 @@ function toCell(a: {
     brands: a.brands,
     sources: Array.isArray(a.sources) ? (a.sources as SerpSource[]) : [],
     text: a.text,
+    organic: Array.isArray(a.organic) ? (a.organic as SerpSource[]) : null,
+    organicRank: a.organicRank,
   };
 }
 
@@ -156,6 +169,8 @@ export async function serpRows(clientId: string, scope: SerpScope): Promise<Serp
       brands: true,
       sources: true,
       text: true,
+      organic: true,
+      organicRank: true,
     },
   });
 
@@ -201,6 +216,29 @@ export function engineSummary(rows: SerpRow[], engine: SerpEngine): EngineSummar
     averageRank: ranks.length ? ranks.reduce((s, r) => s + r, 0) / ranks.length : null,
     failed: cells.length - ok.length,
   };
+}
+
+/** Where the client's own site sits in Google's page-1 regular results, over the searches that collected them. */
+export function organicSummary(rows: SerpRow[]): OrganicSummary {
+  const cells = rows.map((r) => r.cells.GOOGLE_AI_OVERVIEW).filter((c): c is SerpCell => !!c && c.organic !== null);
+  const ranks = cells.map((c) => c.organicRank).filter((r): r is number => r != null);
+  return {
+    searched: cells.length,
+    onPage1: ranks.length,
+    first: ranks.filter((r) => r === 1).length,
+    averagePosition: ranks.length ? ranks.reduce((s, r) => s + r, 0) / ranks.length : null,
+  };
+}
+
+/** The same organic totals in the check before; null when that check didn't collect them. */
+export function previousOrganicSummary(rows: SerpRow[], previousCheckId: string | undefined): OrganicSummary | null {
+  if (!previousCheckId) return null;
+  const prior = rows.flatMap((r) => {
+    const e = r.earlier.find((x) => x.checkId === previousCheckId);
+    return e ? [{ ...r, cells: e.cells, earlier: [] }] : [];
+  });
+  const s = organicSummary(prior);
+  return s.searched ? s : null;
 }
 
 /** The same totals in the check before (for the same prompts), for "was" figures. */

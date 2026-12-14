@@ -100,6 +100,7 @@ async def serp_check(payload: SerpCheckRequest) -> dict:
             "responseText": a.text,
             "error": a.error,
             "citations": a.citations,
+            "organic": a.organic,
             "searches": a.searches,
             "parsed": {
                 "mentioned": bool(parsed and parsed.mentioned),

@@ -1,6 +1,6 @@
 import { Agent, fetch as undiciFetch } from "undici";
 import { prisma } from "@/lib/prisma";
-import { RunStatus, SerpEngine } from "@/generated/prisma/client";
+import { Prisma, RunStatus, SerpEngine } from "@/generated/prisma/client";
 import { getTrackedPromptSet } from "@/lib/tracked-prompts";
 import { liveAsks, pipelineLocations } from "@/lib/client-locations";
 import { labelNamesClient, pipelineAliases } from "@/lib/client-names";
@@ -47,6 +47,8 @@ interface SerpCheckCell {
   responseText: string;
   error: string | null;
   citations: { url: string; title: string | null; domain: string }[];
+  // Google only: the same search's page-1 regular results; null when that search failed.
+  organic?: { position: number; url: string; title: string | null; domain: string }[] | null;
   searches: number;
   parsed: { mentioned: boolean; rank: number | null; extractedBrands: string[] };
 }
@@ -136,6 +138,8 @@ export async function runSerpCheck(clientId: string, triggeredBy: string): Promi
         const sources = (r.citations ?? []).map((c, i) => ({ position: i + 1, url: c.url, title: c.title, domain: c.domain }));
         const citedAt = r.shown ? (sources.find((s) => isOwnSite(s.domain, own))?.position ?? null) : null;
         const named = r.shown && r.parsed.mentioned;
+        const organic = ENGINE[r.engine] === SerpEngine.GOOGLE_AI_OVERVIEW && Array.isArray(r.organic) ? r.organic : null;
+        const ownOrganic = (organic ?? []).filter((o) => isOwnSite(o.domain, own)).map((o) => o.position);
         return {
           checkId: check.id,
           promptText: r.promptText,
@@ -153,6 +157,8 @@ export async function runSerpCheck(clientId: string, triggeredBy: string): Promi
           rank: named ? namedRank(r, names) : citedAt !== null ? 1 : null,
           brands: r.shown ? r.parsed.extractedBrands : [],
           sources,
+          organic: organic ?? Prisma.DbNull,
+          organicRank: ownOrganic.length ? Math.min(...ownOrganic) : null,
         };
       });
     await prisma.serpAnswer.createMany({ data: rows });
