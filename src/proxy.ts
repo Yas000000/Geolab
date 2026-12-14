@@ -20,7 +20,7 @@ const OPEN = [/^\/login$/, /^\/api\/auth\/login$/, /^\/report\/[^/]+$/, /^\/priv
 const OWN_SECRET = [
   /^\/api\/cron\//,
   /^\/api\/queues\//,
-  /^\/api\/(run_pipeline|outreach|crawl_check)$/,
+  /^\/api\/(run_pipeline|outreach|crawl_check|serp_check)$/,
   /^\/api\/clients\/[^/]+\/outreach\/step$/,
 ];
 // The API calls a client login may make: logging out, and site icons (the route serves only
