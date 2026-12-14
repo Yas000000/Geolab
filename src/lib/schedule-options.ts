@@ -8,6 +8,7 @@ export const SCHEDULE_OPTIONS = [
   { value: "WEEKLY", label: "Weekly" },
   { value: "MONTHLY", label: "Every 30 days" },
   { value: "FIRST_OF_MONTH", label: "1st of every month" },
+  { value: "FIRST_AND_FIFTEENTH", label: "1st and 15th of every month" },
 ] as const;
 
 export type ScheduleValue = (typeof SCHEDULE_OPTIONS)[number]["value"];

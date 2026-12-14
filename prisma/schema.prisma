@@ -19,6 +19,7 @@ enum RunSchedule {
   WEEKLY
   MONTHLY
   FIRST_OF_MONTH
+  FIRST_AND_FIFTEENTH
 }
 
 model Client {

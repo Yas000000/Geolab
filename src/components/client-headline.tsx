@@ -130,7 +130,7 @@ function About({ located, startFromBenchmark }: { located: boolean; startFromBen
       </summary>
       <div className="mt-2 max-w-4xl space-y-1.5 leading-relaxed text-zinc-600 dark:text-zinc-400">
         <p>
-          Every figure comes from the latest Live Search, our monthly check that asks every prompt to ChatGPT, Claude,
+          Every figure comes from the latest Live Search, our regular check that asks every prompt to ChatGPT, Claude,
           Gemini and Perplexity with web search on.
         </p>
         <p>

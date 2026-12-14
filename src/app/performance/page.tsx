@@ -183,9 +183,9 @@ export default async function PerformancePage() {
                     well that is going for every client we track.
                   </p>
                   <p>For each client we keep a set of <strong>prompts</strong>: questions a potential customer might ask, such
-              as &ldquo;best plant relocation companies in the US&rdquo;. Once a month we put every prompt to four AI
+              as &ldquo;best plant relocation companies in the US&rdquo;. Twice a month, on the 1st and 15th, we put every prompt to four AI
               tools: ChatGPT, Claude, Gemini and Perplexity. Each reply is one <strong>answer</strong>, so 25 prompts
-              give 100 answers. We call this monthly check a <strong>Live Search</strong>, because the AI tools search
+              give 100 answers. We call this check a <strong>Live Search</strong>, because the AI tools search
               the web before they answer, just as they do for real people.</p>
                   <p>The four boxes below are averages across all clients, where every client counts the same. The charts
               compare each client&apos;s starting point with today, and the table at the bottom shows every client on its
@@ -197,7 +197,7 @@ export default async function PerformancePage() {
             </Term>
             <Term term="Answer">One AI tool&apos;s reply to one prompt. Every number on this page is counted from answers.</Term>
             <Term term="Live Search">
-              Our monthly check, run on the 1st of every month: every prompt asked to all four AI tools, with web
+              Our regular check, run on the 1st and 15th of every month: every prompt asked to all four AI tools, with web
               search on.
             </Term>
             <Term term="Start">
@@ -431,9 +431,9 @@ export default async function PerformancePage() {
 
           <h3 className="mt-6 text-sm font-semibold text-zinc-800 dark:text-zinc-200">What the columns mean</h3>
           <dl className={`${card} mt-2 grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3`}>
-            <Term term="Client">The client and how many prompts we ask for it each month.</Term>
+            <Term term="Client">The client and how many prompts we ask for it in each Live Search.</Term>
             <Term term="Latest Live Search">
-              The date of the client&apos;s most recent monthly check and how many answers it produced. &ldquo;None
+              The date of the client&apos;s most recent check and how many answers it produced. &ldquo;None
               yet&rdquo; means its first Live Search hasn&apos;t run.
             </Term>
             <Term term="Visibility">

@@ -10,6 +10,7 @@ const utcDay = (d: Date) => Math.floor(d.getTime() / DAY_MS);
 
 // A 1st-of-the-month run that doesn't complete (a pipeline failure, a timeout) is
 // tried again each night through this day of the month, then waits for the next 1st.
+// "1st and 15th" gets the same 7 nights for each half: through the 7th and the 21st.
 export const FIRST_OF_MONTH_RETRY_THROUGH_DAY = 7;
 
 /**
@@ -24,6 +25,14 @@ export function isDue(schedule: RunSchedule, lastScheduledRunAt: Date | null, no
     const monthStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
     const ranThisMonth = !!lastScheduledRunAt && lastScheduledRunAt.getTime() >= monthStart;
     return !ranThisMonth && now.getUTCDate() <= FIRST_OF_MONTH_RETRY_THROUGH_DAY;
+  }
+  // The 1st and 15th (the user's request, 2026-12-14): the 1st-of-the-month rule for each
+  // half of the month, so a client set mid-half runs only if the half's run hasn't happened.
+  if (schedule === "FIRST_AND_FIFTEENTH") {
+    const halfStartDay = now.getUTCDate() >= 15 ? 15 : 1;
+    const halfStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), halfStartDay);
+    const ranThisHalf = !!lastScheduledRunAt && lastScheduledRunAt.getTime() >= halfStart;
+    return !ranThisHalf && now.getUTCDate() < halfStartDay + FIRST_OF_MONTH_RETRY_THROUGH_DAY;
   }
   if (!lastScheduledRunAt) return true;
 
