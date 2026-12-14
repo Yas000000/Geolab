@@ -60,6 +60,7 @@ model Client {
   outreachSites           OutreachSite[]
   login                   User?
   locations               ClientLocation[]
+  serpChecks              SerpCheck[]
 
   // Scheduled runs (schedule above) are Training Search unless this is set:
   // multi-location clients get monthly Live Searches instead, since only
@@ -102,6 +103,7 @@ model ClientLocation {
   createdAt DateTime @default(now())
 
   rawResponses RawResponse[]
+  serpAnswers  SerpAnswer[]
 
   @@unique([clientId, label])
   @@index([clientId])
@@ -627,4 +629,58 @@ model Mention {
 
   @@index([parsedResultId])
   @@index([brandId])
+}
+
+// --- Google & Bing (src/lib/serp-check.ts, the client's "Google & Bing" tab) ---
+// Google's AI Overview and Bing Copilot answers to a client's tracked prompts,
+// fetched through SerpApi on the Live Search schedule (the user's go-ahead,
+// 2026-12-14). Kept apart from Run/RawResponse on purpose: the four AI
+// platforms' figures (Dashboard, GEO Rankings, Citations, ...) stay exactly as
+// they are, and the tab is team-only until the results have been reviewed.
+
+enum SerpEngine {
+  GOOGLE_AI_OVERVIEW
+  BING_COPILOT
+}
+
+/// One check of a client's tracked prompts on both engines.
+model SerpCheck {
+  id          String     @id @default(cuid())
+  clientId    String
+  client      Client     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  status      RunStatus  @default(RUNNING)
+  triggeredBy String?    // "cron", or the team member who clicked Check now
+  startedAt   DateTime   @default(now())
+  completedAt DateTime?
+  searches    Int?       // SerpApi searches it used
+  error       String?    // why it failed, when it did
+
+  answers SerpAnswer[]
+
+  @@index([clientId, startedAt])
+}
+
+/// One engine's answer to one prompt (in one location) in one check.
+model SerpAnswer {
+  id         String          @id @default(cuid())
+  checkId    String
+  check      SerpCheck       @relation(fields: [checkId], references: [id], onDelete: Cascade)
+  promptText String
+  promptKey  String          // promptKey(promptText): how GEO Rankings groups prompts, and what deleting one matches
+  locationId String?
+  location   ClientLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  engine     SerpEngine
+  shown      Boolean         // Google showed an AI Overview / Copilot answered
+  text       String          @db.Text // the answer as markdown ("" when not shown or the search failed)
+  error      String?         // the search failed: left out of every count
+  named      Boolean         @default(false) // the answer's text names the client (its names or domain)
+  citedAt    Int?            // the first source position that's the client's own site
+  mentioned  Boolean         @default(false) // named or cited: the portal's rule for a mention
+  rank       Int?            // where it ranks the client; cited but not named = 1 (the portal's rule)
+  brands     String[]        // the names the answer recommends, in order
+  sources    Json            // [{position, url, title, domain}], in the answer's order
+  createdAt  DateTime        @default(now())
+
+  @@index([checkId])
+  @@index([locationId])
 }

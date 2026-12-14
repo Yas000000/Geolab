@@ -8,6 +8,7 @@ import {
   SCHEDULED_RUN_SPACING_MINUTES,
 } from "@/lib/schedule-options";
 import type { RoundSummaryJob } from "@/lib/run-emails";
+import { serpCheckStarts, serpChecksDue, type SerpCheckJob } from "@/lib/serp-check";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -79,6 +80,34 @@ export async function GET(request: Request): Promise<Response> {
     }
   }
 
+  // Google & Bing checks (src/lib/serp-check.ts) on the same schedule, once the night's Live
+  // Searches are done, so they don't share the AI providers with them (brand extraction).
+  // Paced to stay under SerpApi's searches-an-hour limit. Like the email, a queue error here
+  // is only logged.
+  const serpDue = await serpChecksDue(now).catch((err) => {
+    console.error("[cron/nightly] couldn't work out the Google & Bing checks due:", err);
+    return [];
+  });
+  const serpFirstStart =
+    due.length > 0
+      ? FIRST_SCHEDULED_RUN_DELAY_MINUTES + (due.length - 1) * SCHEDULED_RUN_SPACING_MINUTES + ROUND_SUMMARY_AFTER_LAST_START_MINUTES + 5
+      : FIRST_SCHEDULED_RUN_DELAY_MINUTES;
+  const serpStarts = serpCheckStarts(serpDue.map((c) => c.searches), serpFirstStart);
+  let serpQueued = 0;
+  for (const [i, c] of serpDue.entries()) {
+    const job: SerpCheckJob = { kind: "serp-check", clientId: c.clientId };
+    try {
+      await send("llm-pipeline-jobs", job, {
+        delaySeconds: serpStarts[i] * 60,
+        retentionSeconds: Math.min(7 * 24 * 3600, serpStarts[i] * 60 + 24 * 3600),
+        idempotencyKey: `serp-check:${c.clientId}:${day}`,
+      });
+      serpQueued++;
+    } catch (err) {
+      console.error(`[cron/nightly] the Google & Bing check for ${c.clientId} wasn't queued:`, err);
+    }
+  }
+
   // Monthly AI crawler access check, same non-MANUAL gate as the runs above.
   // Short calls (three vendor requests in parallel per client), so they run
   // here directly rather than through the queue.
@@ -92,6 +121,8 @@ export async function GET(request: Request): Promise<Response> {
     firstRunDelayMinutes: FIRST_SCHEDULED_RUN_DELAY_MINUTES,
     spacingMinutes: SCHEDULED_RUN_SPACING_MINUTES,
     summaryDelayMinutes,
+    serpQueued,
+    serpStartMinutes: serpStarts,
     crawlDue: crawlDue.length,
     crawlChecked,
   });

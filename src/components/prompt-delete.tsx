@@ -134,7 +134,7 @@ export function PromptDeleteProvider({
             </ul>
             <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
               {count === 1 ? "It comes" : "They come"} off the tracked list in Settings{hasLocations ? " for every location" : ""}, and
-              every answer recorded for {count === 1 ? "it" : "them"} in past Live Searches is deleted, so every page works out its
+              every answer recorded for {count === 1 ? "it" : "them"} in past Live Searches and Google &amp; Bing checks is deleted, so every page works out its
               figures again without {count === 1 ? "it" : "them"}, past ones included. Saved reports stay as they were. This
               can&apos;t be undone.
             </p>

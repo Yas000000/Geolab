@@ -21,7 +21,7 @@ import { promptKey } from "@/lib/parse-prompts";
  */
 
 export type DeletePromptsResult =
-  | { ok: true; prompts: number; answers: number; benchmarkRows: number }
+  | { ok: true; prompts: number; answers: number; benchmarkRows: number; serpAnswers: number }
   | { ok: false; status: number; error: string };
 
 export async function deletePrompts(clientId: string, texts: string[]): Promise<DeletePromptsResult> {
@@ -71,10 +71,18 @@ export async function deletePrompts(clientId: string, texts: string[]): Promise<
 
   // Answers first: RawResponse -> Prompt is RESTRICT. Deleting an answer cascades to
   // its parsed result, mentions and citations.
-  const [answers, , benchmarkRows] = await prisma.$transaction([
+  // The prompt's Google & Bing answers (src/lib/serp-check.ts) go too: they're matched by the same key.
+  const [answers, , benchmarkRows, serpAnswers] = await prisma.$transaction([
     prisma.rawResponse.deleteMany({ where: { promptId: { in: promptIds } } }),
     prisma.prompt.deleteMany({ where: { id: { in: promptIds } } }),
     prisma.benchmarkPromptResult.deleteMany({ where: { id: { in: benchmarkIds } } }),
+    prisma.serpAnswer.deleteMany({ where: { check: { clientId }, promptKey: { in: [...keys] } } }),
   ]);
-  return { ok: true, prompts: matched.size, answers: answers.count, benchmarkRows: benchmarkRows.count };
+  return {
+    ok: true,
+    prompts: matched.size,
+    answers: answers.count,
+    benchmarkRows: benchmarkRows.count,
+    serpAnswers: serpAnswers.count,
+  };
 }

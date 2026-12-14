@@ -67,6 +67,31 @@ export function pipelineAliases(client: {
 }
 
 /**
+ * Whether a brand name the extraction listed names the client, allowing for extra words around
+ * it ("AK Industrial Contractors (AKIC)", "Premier Expediters Incorporated (PEI)"): any of its
+ * names or its domain as whole words, any capitals; under exact matching, isExactClientLabel.
+ * Used where a list's order gives the rank (the Google & Bing tab, src/lib/serp-check.ts).
+ */
+export function labelNamesClient(
+  label: string,
+  client: { name: string; domain: string | null; otherNames: string[]; exactNameMatch?: boolean },
+): boolean {
+  if (client.exactNameMatch) return isExactClientLabel(label, client);
+  const text = label.toLowerCase();
+  const site = siteDomain(client.domain);
+  return [client.name, ...client.otherNames, ...(site ? [site] : [])].some((n) => {
+    const name = n.trim().toLowerCase();
+    if (!name) return false;
+    for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
+      const before = at === 0 ? "" : text[at - 1];
+      const after = text[at + name.length] ?? "";
+      if (!/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after)) return true;
+    }
+    return false;
+  });
+}
+
+/**
  * Under exact matching, whether a brand name the extraction listed is the client itself:
  * the brand name or an other name, any capitals, optionally as a domain ("SignUp.com"),
  * or the client's own domain. "SignUpGenius" and "SignUp Genius" are not.
