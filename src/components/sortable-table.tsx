@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { createContext, Fragment, useContext, useState } from "react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight } from "lucide-react";
 import { Tip } from "@/components/tip";
 
 // A table whose column headers sort it (the user's request, 2026-12-07: sort arrows and headers
@@ -25,6 +25,29 @@ export interface SortableRow {
   values: SortValue[]; // one per column, what it sorts by
   className?: string;
   cells: React.ReactNode; // the row's <td> cells
+  // Rows shown under this one only once a <RowToggle> in its cells opens them (AI Searches'
+  // earlier runs, 2026-12-14). They move with the row when the table is sorted.
+  sub?: { key: string; className?: string; cells: React.ReactNode }[];
+}
+
+const OpenRows = createContext<{ open: Set<string>; toggle: (key: string) => void } | null>(null);
+
+/** A button for a row's cells that shows or hides that row's sub rows. */
+export function RowToggle({ rowKey, show, hide }: { rowKey: string; show: string; hide: string }) {
+  const rows = useContext(OpenRows);
+  if (!rows) return null;
+  const isOpen = rows.open.has(rowKey);
+  return (
+    <button
+      type="button"
+      aria-expanded={isOpen}
+      onClick={() => rows.toggle(rowKey)}
+      className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+    >
+      <ChevronRight aria-hidden="true" className={`h-3.5 w-3.5 transition-transform ${isOpen ? "rotate-90" : ""}`} />
+      {isOpen ? hide : show}
+    </button>
+  );
 }
 
 function compare(x: SortValue, y: SortValue): number {
@@ -53,6 +76,13 @@ export function SortableTable({
   bodyClassName?: string;
 }) {
   const [sort, setSort] = useState<{ col: number; dir: "asc" | "desc" } | null>(null);
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const toggle = (key: string) =>
+    setOpen((was) => {
+      const next = new Set(was);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   const shown = sort
     ? [...rows].sort((a, b) => {
         const x = a.values[sort.col];
@@ -63,6 +93,7 @@ export function SortableTable({
     : rows;
 
   return (
+    <OpenRows.Provider value={{ open, toggle }}>
     <table className={tableClassName}>
       <thead className={headClassName}>
         <tr>
@@ -110,11 +141,18 @@ export function SortableTable({
       </thead>
       <tbody className={bodyClassName}>
         {shown.map((r) => (
-          <tr key={r.key} className={r.className}>
-            {r.cells}
-          </tr>
+          <Fragment key={r.key}>
+            <tr className={r.className}>{r.cells}</tr>
+            {open.has(r.key) &&
+              r.sub?.map((s) => (
+                <tr key={s.key} className={s.className}>
+                  {s.cells}
+                </tr>
+              ))}
+          </Fragment>
         ))}
       </tbody>
     </table>
+    </OpenRows.Provider>
   );
 }

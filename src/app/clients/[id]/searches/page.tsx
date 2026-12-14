@@ -6,17 +6,19 @@ import { PLATFORM_LABEL } from "@/lib/geo-platform-map";
 import { siteDomain } from "@/lib/citations";
 import { livePlatforms, locationScopes } from "@/lib/backlink-targets";
 import {
-  latestSearchRun,
   nameMatcher,
+  searchChanges,
   searchRows,
+  searchRuns,
   searchSummary,
   type Matcher,
+  type SearchCell,
   type SearchRow,
   type SearchSummary,
 } from "@/lib/ai-searches";
 import { requireTab } from "@/lib/viewer";
 import { ClientHeadline } from "@/components/client-headline";
-import { SortableTable, type SortableColumn } from "@/components/sortable-table";
+import { RowToggle, SortableTable, type SortableColumn } from "@/components/sortable-table";
 import { tableBox } from "@/components/table-box";
 import { LocationTabs } from "@/components/location-tabs";
 import { SectionIcon, withIcon } from "@/components/ui-icons";
@@ -32,8 +34,8 @@ export const metadata: Metadata = { title: "AI Searches" };
 export const dynamic = "force-dynamic";
 
 // AI Searches (its own tab: the user's request, 2026-12-08): the web searches each AI platform
-// ran before answering, from the most recent Live Search that recorded them. The rules live in
-// src/lib/ai-searches.ts. Team only at first; since 2026-12-09 a client login can be given it
+// ran before answering, from the most recent Live Search that recorded them, with every earlier
+// one under each prompt and what changed (2026-12-14). The rules live in src/lib/ai-searches.ts. Team only at first; since 2026-12-09 a client login can be given it
 // in Access (one of CLIENT_TABS, off by default).
 
 const runDay = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -80,10 +82,11 @@ export default async function AiSearchesPage({
 
   const views = await Promise.all(
     scopes.map(async (s) => {
-      const run = await latestSearchRun(id, s.locationId);
-      const rows = run ? searchRows(run.answers, platforms) : [];
+      const runs = await searchRuns(id, s.locationId);
+      const run = runs[0] ?? null;
+      const rows = searchRows(runs, platforms);
       const summary = run ? searchSummary(rows, platforms, match, run.date.getUTCFullYear(), s.locationId ? s.label : null) : null;
-      return { ...s, run, rows, summary };
+      return { ...s, run, previous: runs[1]?.date ?? null, rows, summary, changes: searchChanges(rows, platforms) };
     }),
   );
 
@@ -108,8 +111,12 @@ export default async function AiSearchesPage({
         more={
           <>
             {viewer.role === "TEAM" ? "A client login sees this tab only if it's turned on for them in Access. " : ""}From the most recent Live Search that recorded searches. Live Searches record them
-            from December 8, 2026 on, so earlier runs have none. An AI can search differently each time it&apos;s asked, so
-            read these as examples of how it looks things up, not as fixed keywords. Words the AI added are words in its
+            from December 8, 2026 on, so earlier runs have none. &ldquo;Earlier runs&rdquo; under a prompt opens the same
+            prompt in every Live Search before that, newest first. Each platform&apos;s searches are compared with the
+            prompt&apos;s Live Search before: &ldquo;Same&rdquo; means the same searches in any order (capitals and spacing
+            aside), &ldquo;Changed&rdquo; means at least one is new or gone, and each new search is tagged. A reworded prompt
+            starts its own history. An AI can search differently each time it&apos;s asked, so read these as examples of
+            how it looks things up, not as fixed keywords. Words the AI added are words in its
             searches that the prompt doesn&apos;t have (leaving out the location&apos;s name, which Live Search asks the AI to
             search with); a year before the Live Search&apos;s own is marked in amber. Your names
             {site ? ` (including ${site})` : ""} are marked in blue and names from the Competitors tab are in bold, unless
@@ -138,7 +145,13 @@ export default async function AiSearchesPage({
               </EmptyState>
             ) : (
               <>
-                <SummaryLine summary={v.summary} clientName={client.name} date={runDay(v.run.date)} />
+                <SummaryLine
+                  summary={v.summary}
+                  clientName={client.name}
+                  date={runDay(v.run.date)}
+                  previous={v.previous ? runDay(v.previous) : null}
+                  changes={v.changes}
+                />
                 <SummaryCard summary={v.summary} runYear={v.run.date.getUTCFullYear()} />
                 <SearchTable rows={v.rows} platforms={platforms} match={match} clientName={client.name} />
               </>
@@ -160,7 +173,19 @@ const Num = ({ children }: { children: React.ReactNode }) => (
   <span className="font-semibold text-zinc-900 dark:text-zinc-100">{children}</span>
 );
 
-function SummaryLine({ summary: s, clientName, date }: { summary: SearchSummary; clientName: string; date: string }) {
+function SummaryLine({
+  summary: s,
+  clientName,
+  date,
+  previous,
+  changes,
+}: {
+  summary: SearchSummary;
+  clientName: string;
+  date: string;
+  previous: string | null;
+  changes: { compared: number; changed: number };
+}) {
   return (
     <p className="mb-3 text-sm text-zinc-700 dark:text-zinc-300">
       <Num>{s.searches.toLocaleString()}</Num> {s.searches === 1 ? "search" : "searches"} behind{" "}
@@ -168,7 +193,15 @@ function SummaryLine({ summary: s, clientName, date }: { summary: SearchSummary;
       {s.withoutSearching > 0 && <> ({plural(s.withoutSearching, "answer")} without searching)</>}.{" "}
       <Num>{s.namingClient.toLocaleString()}</Num> {s.namingClient === 1 ? "names" : "name"} {clientName} and{" "}
       <Num>{s.namingCompetitor.toLocaleString()}</Num> {s.namingCompetitor === 1 ? "names" : "name"} a competitor. Live Search
-      of {date}.
+      of {date}.{" "}
+      {!previous ? (
+        <>The first one with searches recorded, so the next Live Search will show what changes.</>
+      ) : changes.compared > 0 ? (
+        <>
+          Against the one before ({previous}), <Num>{changes.changed.toLocaleString()}</Num> of{" "}
+          <Num>{changes.compared.toLocaleString()}</Num> {changes.compared === 1 ? "answer" : "answers"} searched differently.
+        </>
+      ) : null}
     </p>
   );
 }
@@ -292,44 +325,122 @@ function SearchTable({ rows, platforms, match, clientName }: { rows: SearchRow[]
           ],
           cells: (
             <>
-              <td className="px-4 py-3 align-top text-zinc-700 dark:text-zinc-300">{r.text}</td>
-              {platforms.map((p) => {
-                const c = r.cells[p];
-                return (
-                  <td key={p} className="px-3 py-3 align-top">
-                    {c === "none" ? (
-                      <Tip tip="No answer from this platform in this Live Search">
-                        <span className="text-zinc-400 dark:text-zinc-600">n/a</span>
-                      </Tip>
-                    ) : (
-                      <>
-                        <RankTag rank={c.rank} clientName={clientName} />
-                        {c.searches === null ? (
-                          <p className="mt-1.5 text-xs text-zinc-400 dark:text-zinc-500">Not recorded</p>
-                        ) : !c.searches.length ? (
-                          <p className="mt-1.5 text-xs text-zinc-400 italic dark:text-zinc-500">Answered without searching</p>
-                        ) : (
-                          <ul className="mt-1.5 space-y-1.5">
-                            {c.searches.map((q, i) => (
-                              <li key={i} className="flex gap-1.5 leading-snug text-zinc-700 dark:text-zinc-300">
-                                <Search aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 flex-none text-zinc-300 dark:text-zinc-600" />
-                                <span>
-                                  <Query text={q} prompt={r.text} match={match} />
-                                </span>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </>
-                    )}
-                  </td>
-                );
-              })}
+              <td className="px-4 py-3 align-top text-zinc-700 dark:text-zinc-300">
+                {r.text}
+                {r.earlier.length > 0 && (
+                  <div>
+                    <RowToggle
+                      rowKey={r.text}
+                      show={`Earlier runs (${r.earlier.length})`}
+                      hide={`Hide earlier runs`}
+                    />
+                  </div>
+                )}
+              </td>
+              {platforms.map((p) => (
+                <SearchCellView key={p} cell={r.cells[p]} prompt={r.text} match={match} clientName={clientName} />
+              ))}
             </>
           ),
+          // The same prompt in each earlier Live Search, newest first, under the same columns.
+          sub: r.earlier.map((e) => ({
+            key: e.date.toISOString(),
+            className: "bg-zinc-50 dark:bg-zinc-900/50",
+            cells: (
+              <>
+                <td className="px-4 py-3 pl-9 align-top text-xs text-zinc-500 dark:text-zinc-400">
+                  Live Search of <span className="font-medium text-zinc-700 dark:text-zinc-300">{runDay(e.date)}</span>
+                </td>
+                {platforms.map((p) => (
+                  <SearchCellView key={p} cell={e.cells[p]} prompt={r.text} match={match} clientName={clientName} />
+                ))}
+              </>
+            ),
+          })),
         }))}
       />
     </div>
+  );
+}
+
+/** One platform's answer to one prompt in one Live Search: its rank, what changed since the run before, its searches. */
+function SearchCellView({
+  cell,
+  prompt,
+  match,
+  clientName,
+}: {
+  cell: SearchCell | "none";
+  prompt: string;
+  match: Matcher;
+  clientName: string;
+}) {
+  return (
+    <td className="px-3 py-3 align-top">
+      {cell === "none" ? (
+        <Tip tip="No answer from this platform in this Live Search">
+          <span className="text-zinc-400 dark:text-zinc-600">n/a</span>
+        </Tip>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <RankTag rank={cell.rank} clientName={clientName} />
+            <ChangeTag change={cell.change} />
+          </div>
+          {cell.searches === null ? (
+            <p className="mt-1.5 text-xs text-zinc-400 dark:text-zinc-500">Not recorded</p>
+          ) : !cell.searches.length ? (
+            <p className="mt-1.5 text-xs text-zinc-400 italic dark:text-zinc-500">Answered without searching</p>
+          ) : (
+            <ul className="mt-1.5 space-y-1.5">
+              {cell.searches.map((q, i) => (
+                <li key={i} className="flex gap-1.5 leading-snug text-zinc-700 dark:text-zinc-300">
+                  <Search aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 flex-none text-zinc-300 dark:text-zinc-600" />
+                  <span>
+                    <Query text={q} prompt={prompt} match={match} />
+                    {cell.change?.added[i] && (
+                      <Tip tip={`Not searched in the Live Search of ${runDay(cell.change.since)}`}>
+                        <span className="ml-1.5 inline-block rounded bg-violet-50 px-1 text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:bg-violet-950/60 dark:text-violet-300">
+                          new
+                        </span>
+                      </Tip>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </td>
+  );
+}
+
+const DROPPED_LISTED = 5;
+
+/** Whether this platform searched the same way as in the prompt's Live Search before. */
+function ChangeTag({ change }: { change: SearchCell["change"] }) {
+  if (!change) return null;
+  const since = runDay(change.since);
+  if (change.same) {
+    return (
+      <Tip tip={`The same searches as the Live Search of ${since}`}>
+        <span className="text-xs text-zinc-400 dark:text-zinc-500">Same as {since.replace(/, \d{4}$/, "")}</span>
+      </Tip>
+    );
+  }
+  const added = change.added.filter(Boolean).length;
+  const gone = change.dropped.length;
+  const listed = change.dropped.slice(0, DROPPED_LISTED).map((q) => `"${q}"`).join("; ");
+  const more = gone > DROPPED_LISTED ? ` and ${gone - DROPPED_LISTED} more` : "";
+  return (
+    <Tip
+      tip={`Against the Live Search of ${since}: ${plural(added, "new search", "new searches")}, ${plural(gone, "search", "searches")} gone${
+        gone ? ` (${listed}${more})` : ""
+      }`}
+    >
+      <span className="text-xs font-medium text-violet-700 dark:text-violet-300">Changed</span>
+    </Tip>
   );
 }
 

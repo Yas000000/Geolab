@@ -6,51 +6,85 @@ import { OTHER_NAMES_MIN_LENGTH } from "@/lib/client-names";
 
 // AI Searches (team only, its own tab: the user's request, 2026-12-08): the web searches each
 // AI platform ran before answering a prompt, from the most recent Live Search that recorded
-// them. The pipeline saves them in RawResponse.searchQueries (python_pipeline/platforms.py);
-// answers from before 2026-12-08 have none. Used by src/app/clients/[id]/searches.
+// them, with every earlier one under each prompt and what changed between them (the user's
+// request, 2026-12-14: "track it and see if it changes"). The pipeline saves them in
+// RawResponse.searchQueries (python_pipeline/platforms.py); answers from before 2026-12-08
+// have none. Used by src/app/clients/[id]/searches.
 
 const RECORDED = { searchQueries: { not: Prisma.DbNull } };
 
-/** The most recent completed Live Search (in one location, when given) that recorded searches, and its answers. */
-export async function latestSearchRun(clientId: string, locationId?: string | null) {
-  const run = await prisma.run.findFirst({
+/** Every completed Live Search (in one location, when given) that recorded searches, newest first, with its answers. */
+export async function searchRuns(clientId: string, locationId?: string | null) {
+  const runs = await prisma.run.findMany({
     where: { clientId, status: "COMPLETE", rawResponses: { some: { ...liveAnswers(locationId), ...RECORDED } } },
     orderBy: { startedAt: "desc" },
     select: { id: true, startedAt: true },
   });
-  if (!run) return null;
+  if (!runs.length) return [];
   const answers = await prisma.rawResponse.findMany({
-    where: { runId: run.id, ...liveAnswers(locationId) },
+    where: { runId: { in: runs.map((r) => r.id) }, ...liveAnswers(locationId) },
     orderBy: { prompt: { position: "asc" } },
     select: {
+      runId: true,
       platform: true,
       searchQueries: true,
       prompt: { select: { text: true } },
       parsedResult: { select: { clientBrandMentioned: true, clientBrandRank: true } },
     },
   });
-  return { date: run.startedAt, answers };
+  const byRun = new Map<string, typeof answers>();
+  for (const a of answers) {
+    const list = byRun.get(a.runId) ?? [];
+    list.push(a);
+    byRun.set(a.runId, list);
+  }
+  return runs.map((r) => ({ date: r.startedAt, answers: byRun.get(r.id) ?? [] }));
 }
 
-type RunAnswer = NonNullable<Awaited<ReturnType<typeof latestSearchRun>>>["answers"][number];
+export type SearchRun = Awaited<ReturnType<typeof searchRuns>>[number];
+type RunAnswer = SearchRun["answers"][number];
 
 /** The saved list, or null when this answer recorded none. */
 function queriesOf(value: Prisma.JsonValue | null): string[] | null {
   return Array.isArray(value) ? value.filter((q): q is string => typeof q === "string" && q.trim() !== "") : null;
 }
 
+/** How one platform's searches for a prompt differ from the prompt's Live Search before. */
+export interface SearchChange {
+  since: Date; // that earlier Live Search
+  same: boolean; // the same searches, in any order
+  added: boolean[]; // one per search: true when that earlier run didn't search it
+  dropped: string[]; // searched then, not now
+}
+
 export interface SearchCell {
   searches: string[] | null; // null: answered, but no searches recorded
   rank: number | null; // the client's rank in this answer, null when it doesn't name the client
+  change: SearchChange | null; // null: no earlier run to compare with, or either side not recorded
 }
+
+export type SearchCells = Record<string, SearchCell | "none">; // "none": no answer from that platform
 
 export interface SearchRow {
   text: string;
-  cells: Record<string, SearchCell | "none">; // "none": no answer from that platform
+  cells: SearchCells; // the latest Live Search
+  earlier: { date: Date; cells: SearchCells }[]; // every earlier Live Search with this prompt, newest first
 }
 
-/** One row per prompt, in the run's prompt order, with each platform's searches and rank. */
-export function searchRows(answers: RunAnswer[], platforms: string[]): SearchRow[] {
+// Two searches are the same when their words are, ignoring capitals and spacing.
+const searchKey = (q: string) => q.trim().toLowerCase().replace(/\s+/g, " ");
+
+function changeFrom(now: SearchCell, then: SearchCell | "none", since: Date): SearchChange | null {
+  if (then === "none" || !now.searches || !then.searches) return null;
+  const before = new Set(then.searches.map(searchKey));
+  const after = new Set(now.searches.map(searchKey));
+  const added = now.searches.map((q) => !before.has(searchKey(q)));
+  const dropped = then.searches.filter((q) => !after.has(searchKey(q)));
+  return { since, same: !added.some(Boolean) && !dropped.length, added, dropped };
+}
+
+/** One run's cells for each of its prompts (keyed by the prompt's text), in its prompt order. */
+function cellsByPrompt(answers: RunAnswer[], platforms: string[]) {
   const byPrompt = new Map<string, { text: string; list: RunAnswer[] }>();
   for (const a of answers) {
     const key = a.prompt.text.trim().toLowerCase();
@@ -58,8 +92,9 @@ export function searchRows(answers: RunAnswer[], platforms: string[]): SearchRow
     p.list.push(a);
     byPrompt.set(key, p);
   }
-  return [...byPrompt.values()].map(({ text, list }) => {
-    const cells: SearchRow["cells"] = {};
+  const out = new Map<string, { text: string; cells: SearchCells }>();
+  for (const [key, { text, list }] of byPrompt) {
+    const cells: SearchCells = {};
     for (const platform of platforms) {
       const a = list.find((x) => x.platform === platform);
       cells[platform] = !a
@@ -67,10 +102,52 @@ export function searchRows(answers: RunAnswer[], platforms: string[]): SearchRow
         : {
             searches: queriesOf(a.searchQueries),
             rank: a.parsedResult?.clientBrandMentioned ? (a.parsedResult.clientBrandRank ?? 1) : null,
+            change: null,
           };
     }
-    return { text, cells };
+    out.set(key, { text, cells });
+  }
+  return out;
+}
+
+/**
+ * One row per prompt of the latest Live Search, in its prompt order, with each platform's searches
+ * and rank, and the same prompt in every earlier Live Search (matched by its text, so a reworded
+ * prompt starts a new history). Each run's cells are compared with the prompt's run before it.
+ */
+export function searchRows(runs: SearchRun[], platforms: string[]): SearchRow[] {
+  if (!runs.length) return [];
+  const perRun = runs.map((r) => ({ date: r.date, prompts: cellsByPrompt(r.answers, platforms) }));
+  return [...perRun[0].prompts.entries()].map(([key, { text }]) => {
+    const history = perRun.flatMap((r) => {
+      const p = r.prompts.get(key);
+      return p ? [{ date: r.date, cells: p.cells }] : [];
+    });
+    history.forEach((h, i) => {
+      const older = history[i + 1];
+      if (!older) return;
+      for (const platform of platforms) {
+        const cell = h.cells[platform];
+        if (cell !== "none") cell.change = changeFrom(cell, older.cells[platform], older.date);
+      }
+    });
+    return { text, cells: history[0].cells, earlier: history.slice(1) };
   });
+}
+
+/** The latest Live Search's answers that can be compared with the prompt's run before, and how many searched differently. */
+export function searchChanges(rows: SearchRow[], platforms: string[]) {
+  let compared = 0;
+  let changed = 0;
+  for (const r of rows) {
+    for (const platform of platforms) {
+      const c = r.cells[platform];
+      if (c === "none" || !c.change) continue;
+      compared++;
+      if (!c.change.same) changed++;
+    }
+  }
+  return { compared, changed };
 }
 
 // --- Brand names inside the searches ------------------------------------------------------
