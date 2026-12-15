@@ -1,4 +1,4 @@
-import { requireTeamPage } from "@/lib/viewer";
+import { requireAdminPage } from "@/lib/viewer";
 import { PAGE_WIDTH } from "@/lib/page-width";
 import { InfoNote } from "@/components/info-note";
 import { sheetsConfigured } from "@/lib/google-sheets";
@@ -22,7 +22,7 @@ const sectionTitle = "mb-1 text-sm font-semibold uppercase tracking-wide text-bl
 const thead = "bg-zinc-100 text-left text-xs uppercase tracking-wide text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400";
 
 export default async function LinkingOrderPage() {
-  await requireTeamPage();
+  await requireAdminPage(); // admin only (ADMIN_PAGES in src/lib/auth.ts)
   const ready = sheetsConfigured() && mozConfigured();
   let summary: Awaited<ReturnType<typeof sheetSummary>> | null = null;
   let readError: string | null = null;

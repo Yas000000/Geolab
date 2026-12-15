@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE, clientMayOpen, homePath, sessionViewer } from "@/lib/auth";
+import { SESSION_COOKIE, adminOnly, clientMayOpen, homePath, sessionViewer } from "@/lib/auth";
 
 /**
  * The login gate in front of every page and API route (Next.js 16 Proxy, Node.js runtime).
@@ -9,7 +9,8 @@ import { SESSION_COOKIE, clientMayOpen, homePath, sessionViewer } from "@/lib/au
  * - Checked by their own secret instead of a login: the cron routes (CRON_SECRET), the
  *   queue consumer (Vercel's own), the Python functions and the outreach build's next step
  *   (src/lib/internal-key.ts).
- * - Everything else needs a signed-in session. A team login may open anything. A client
+ * - Everything else needs a signed-in session. The admin-only pages (adminOnly in
+ *   src/lib/auth.ts) need a team login that's an admin. A team login may open anything else. A client
  *   login may open only its own client's allowed tabs (and log out); anything else sends it
  *   back to its own first tab, or answers 403 for an API call.
  *
@@ -55,6 +56,8 @@ export async function proxy(request: NextRequest) {
     if (request.cookies.has(SESSION_COOKIE)) res.cookies.delete(SESSION_COOKIE);
     return res;
   }
+
+  if (adminOnly(pathname) && !viewer.isAdmin) return deny(request, isApi, 403, homePath(viewer), "Not allowed.");
 
   if (viewer.role === "TEAM") {
     // A generated password has to be replaced before anything else.

@@ -15,6 +15,7 @@ const NAV_ITEMS: { segment: string; label: string; icon: LucideIcon }[] = [
   { segment: "searches", label: "AI Searches", icon: Search },
   // Team only (2026-12-14): not one of CLIENT_TABS, so a client login never has it.
   { segment: "google-bing", label: "Google & Bing", icon: Globe },
+  // Admin only (2026-12-15): ADMIN_TABS in src/lib/auth.ts.
   { segment: "backlinks", label: "Backlink Targets", icon: Target },
   { segment: "outreach", label: "Outreach Plan", icon: Send },
   { segment: "competitors", label: "Competitors", icon: Users },
@@ -28,10 +29,21 @@ const NAV_ITEMS: { segment: string; label: string; icon: LucideIcon }[] = [
 // "location": the Location dropdown's choice (clients tracked in several places) carries across tabs too.
 const CARRIED_PARAMS = ["start", "end", "preset", "n", "compare", "compareStart", "compareEnd", "location"];
 
-/** `tabs`: the tab segments a client login may open; null for a team login, which sees them all. */
-export function ClientNav({ clientId, tabs }: { clientId: string; tabs: readonly string[] | null }) {
+/**
+ * `tabs`: the tab segments a client login may open; null for a team login, which sees them all
+ * but `hidden` (the admin-only tabs, for a login that isn't an admin).
+ */
+export function ClientNav({
+  clientId,
+  tabs,
+  hidden = [],
+}: {
+  clientId: string;
+  tabs: readonly string[] | null;
+  hidden?: readonly string[];
+}) {
   const pathname = usePathname();
-  const items = tabs ? NAV_ITEMS.filter((item) => tabs.includes(item.segment)) : NAV_ITEMS;
+  const items = NAV_ITEMS.filter((item) => (tabs ? tabs.includes(item.segment) : true) && !hidden.includes(item.segment));
   const searchParams = useSearchParams();
 
   const carried = new URLSearchParams();

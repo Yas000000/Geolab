@@ -14,7 +14,10 @@ interface PatchBody {
   allowedTabs?: unknown; // client logins only
   disabled?: unknown;
   resetPassword?: unknown;
+  admin?: unknown; // team logins only; only an admin may change it
 }
+
+const ADMIN_ONLY = "Only an admin can change an admin's login.";
 
 /**
  * Access page: changes one login. A password reset returns the new generated password
@@ -24,8 +27,10 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/access/use
   const viewer = await requireTeam();
   if (viewer instanceof Response) return viewer;
   const { userId } = await ctx.params;
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true, email: true } });
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true, email: true, isAdmin: true } });
   if (!user) return Response.json({ error: "Login not found." }, { status: 404 });
+  // Otherwise a team member could reset an admin's password and sign in as them.
+  if (user.isAdmin && !viewer.isAdmin) return Response.json({ error: ADMIN_ONLY }, { status: 403 });
 
   const body = (await request.json().catch(() => ({}))) as PatchBody;
   const data: {
@@ -37,6 +42,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/access/use
     mustChangePassword?: boolean;
     failedLogins?: number;
     lockedUntil?: null;
+    isAdmin?: boolean;
   } = {};
   let signOut = false;
   let password: string | null = null;
@@ -63,6 +69,12 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/access/use
     data.disabledAt = body.disabled ? new Date() : null;
     if (body.disabled) signOut = true;
   }
+  if (typeof body.admin === "boolean") {
+    if (!viewer.isAdmin) return Response.json({ error: "Only an admin can make someone an admin." }, { status: 403 });
+    if (user.role !== "TEAM") return Response.json({ error: "Only team logins can be admins." }, { status: 400 });
+    if (user.id === viewer.id) return Response.json({ error: "You can't change your own admin setting." }, { status: 400 });
+    data.isAdmin = body.admin;
+  }
   if (body.resetPassword === true) {
     password = generatePassword();
     data.passwordHash = await hashPassword(password);
@@ -85,8 +97,9 @@ export async function DELETE(_request: Request, ctx: RouteContext<"/api/access/u
   if (viewer instanceof Response) return viewer;
   const { userId } = await ctx.params;
   if (userId === viewer.id) return Response.json({ error: "You can't remove your own login." }, { status: 400 });
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, isAdmin: true } });
   if (!user) return Response.json({ error: "Login not found." }, { status: 404 });
+  if (user.isAdmin && !viewer.isAdmin) return Response.json({ error: ADMIN_ONLY }, { status: 403 });
   await prisma.user.delete({ where: { id: userId } });
   return Response.json({ ok: true });
 }

@@ -132,6 +132,10 @@ model User {
   clientId           String?   @unique
   client             Client?   @relation(fields: [clientId], references: [id], onDelete: Cascade)
   allowedTabs        String[]  @default([])
+  // TEAM logins only: an admin also sees the admin-only pages (ADMIN_TABS / ADMIN_PAGES in
+  // src/lib/auth.ts) and is the only one who can change an admin's login or make someone an
+  // admin (the user's request, 2026-12-15).
+  isAdmin            Boolean   @default(false)
   disabledAt         DateTime?
   failedLogins       Int       @default(0)
   lockedUntil        DateTime?

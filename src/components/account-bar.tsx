@@ -35,9 +35,11 @@ export async function AccountBar() {
               <Link href="/performance" className={link}>
                 Performance
               </Link>
-              <Link href="/linking-order" className={link}>
-                Linking Order
-              </Link>
+              {viewer.isAdmin && (
+                <Link href="/linking-order" className={link}>
+                  Linking Order
+                </Link>
+              )}
               <Link href="/account" className={link}>
                 Account
               </Link>

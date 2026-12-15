@@ -18,7 +18,7 @@ export default async function AccessPage() {
     prisma.user.findMany({
       where: { role: "TEAM" },
       orderBy: { createdAt: "asc" },
-      select: { id: true, name: true, email: true, lastLoginAt: true, disabledAt: true, mustChangePassword: true },
+      select: { id: true, name: true, email: true, lastLoginAt: true, disabledAt: true, mustChangePassword: true, isAdmin: true },
     }),
     prisma.client.findMany({
       orderBy: { name: "asc" },
@@ -37,17 +37,20 @@ export default async function AccessPage() {
       <div className={`mx-auto ${PAGE_WIDTH} px-4 py-6 sm:px-6 md:py-10`}>
         <h1 className="text-2xl font-semibold text-zinc-950 dark:text-zinc-50">Access</h1>
         <p className="mb-8 mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-          Who can sign in to the portal. Team logins see every client and can run everything. A client login sees only
-          its own client&apos;s tabs that you turn on.
+          Who can sign in to the portal. Team logins see every client and can run everything except the admin-only pages
+          (Backlink Targets and Linking Order), which only admins see. A client login sees only its own client&apos;s tabs
+          that you turn on.
         </p>
 
         <section className="mb-10">
           <h2 className={h2}>Team</h2>
           <InfoNote className="mb-3">
-            A new team member gets a generated password and chooses their own the first time they sign in.
+            A new team member gets a generated password and chooses their own the first time they sign in. Only an admin
+            can change an admin&apos;s login or make someone an admin.
           </InfoNote>
           <TeamAccess
             viewerId={viewer.id}
+            viewerIsAdmin={viewer.isAdmin}
             members={team.map((m) => ({
               id: m.id,
               name: m.name,
@@ -55,6 +58,7 @@ export default async function AccessPage() {
               lastLoginAt: m.lastLoginAt?.toISOString() ?? null,
               disabled: Boolean(m.disabledAt),
               mustChangePassword: m.mustChangePassword,
+              admin: m.isAdmin,
             }))}
           />
         </section>

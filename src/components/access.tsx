@@ -71,9 +71,22 @@ export interface TeamMember {
   lastLoginAt: string | null;
   disabled: boolean;
   mustChangePassword: boolean;
+  admin: boolean;
 }
 
-export function TeamAccess({ viewerId, members }: { viewerId: string; members: TeamMember[] }) {
+/**
+ * The team logins. An admin (src/lib/auth.ts, ADMIN_TABS) also sees the admin-only pages; only an
+ * admin can change an admin's login or make someone an admin, so those buttons show only to admins.
+ */
+export function TeamAccess({
+  viewerId,
+  viewerIsAdmin,
+  members,
+}: {
+  viewerId: string;
+  viewerIsAdmin: boolean;
+  members: TeamMember[];
+}) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -92,14 +105,28 @@ export function TeamAccess({ viewerId, members }: { viewerId: string; members: T
     setEmail("");
   }
 
-  async function act(m: TeamMember, action: "reset" | "toggle" | "remove") {
+  async function act(m: TeamMember, action: "reset" | "toggle" | "remove" | "admin") {
     if (action === "remove" && !window.confirm(`Remove ${m.email}'s login? They won't be able to sign in.`)) return;
+    if (
+      action === "admin" &&
+      !window.confirm(
+        m.admin
+          ? `Take admin away from ${m.email}? They'll no longer see the admin-only pages.`
+          : `Make ${m.email} an admin? They'll see the admin-only pages and can change other admins' logins.`,
+      )
+    ) {
+      return;
+    }
     setBusy(`${action}:${m.id}`);
     setError(null);
     const res =
       action === "remove"
         ? await call("DELETE", `/api/access/users/${m.id}`)
-        : await call("PATCH", `/api/access/users/${m.id}`, action === "reset" ? { resetPassword: true } : { disabled: !m.disabled });
+        : await call(
+            "PATCH",
+            `/api/access/users/${m.id}`,
+            action === "reset" ? { resetPassword: true } : action === "admin" ? { admin: !m.admin } : { disabled: !m.disabled },
+          );
     setBusy(null);
     if (!res.ok) return setError(errorOf(res.data));
     if (action === "reset") return setRevealed({ email: m.email, password: String(res.data.password) });
@@ -125,6 +152,11 @@ export function TeamAccess({ viewerId, members }: { viewerId: string; members: T
                 <td className="px-4 py-3 text-zinc-900 dark:text-zinc-100">
                   {m.name ?? "—"}
                   {m.id === viewerId && <span className="ml-1 text-xs text-zinc-500">(you)</span>}
+                  {m.admin && (
+                    <span className="ml-2 inline-block rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-medium text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+                      Admin
+                    </span>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-zinc-700 dark:text-zinc-300">{m.email}</td>
                 <td className="px-4 py-3 text-zinc-500 dark:text-zinc-400">
@@ -134,8 +166,13 @@ export function TeamAccess({ viewerId, members }: { viewerId: string; members: T
                   {m.disabled ? "Turned off" : m.mustChangePassword ? "Hasn't set a password yet" : "Active"}
                 </td>
                 <td className="px-4 py-3">
-                  {m.id !== viewerId && (
+                  {m.id !== viewerId && (viewerIsAdmin || !m.admin) && (
                     <div className="flex flex-wrap justify-end gap-2">
+                      {viewerIsAdmin && (
+                        <button type="button" disabled={busy !== null} onClick={() => act(m, "admin")} className={BTN_SECONDARY}>
+                          {m.admin ? "Remove admin" : "Make admin"}
+                        </button>
+                      )}
                       <button type="button" disabled={busy !== null} onClick={() => act(m, "reset")} className={BTN_SECONDARY}>
                         Reset password
                       </button>

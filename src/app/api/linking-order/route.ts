@@ -1,4 +1,4 @@
-import { requireTeam } from "@/lib/viewer";
+import { requireAdmin } from "@/lib/viewer";
 import { sheetsConfigured } from "@/lib/google-sheets";
 import { mozConfigured } from "@/lib/moz";
 import { parseProposals, parseReplace, previewLinkingOrder, replaceProposal, writeLinkingOrder } from "@/lib/linking-order";
@@ -17,7 +17,7 @@ export const maxDuration = 800; // Moz and Claude for every client with rows to 
  *   still blank (src/lib/linking-order.ts writeLinkingOrder).
  */
 export async function POST(request: Request): Promise<Response> {
-  const viewer = await requireTeam();
+  const viewer = await requireAdmin(); // admin only, like its page
   if (viewer instanceof Response) return viewer;
   if (!sheetsConfigured()) return Response.json({ error: "The Google Sheets service account isn't set up." }, { status: 500 });
 

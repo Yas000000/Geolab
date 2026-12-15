@@ -67,6 +67,7 @@ export async function POST(request: Request): Promise<Response> {
     clientId: user.clientId,
     allowedTabs: cleanTabs(user.allowedTabs),
     mustChangePassword: user.mustChangePassword,
+    isAdmin: user.role === "TEAM" && user.isAdmin,
   };
   const next = safeNext(typeof body.next === "string" ? body.next : null);
   let to = homePath(viewer);
