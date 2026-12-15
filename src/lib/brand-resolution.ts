@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { isExactClientLabel } from "@/lib/client-names";
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -116,4 +117,33 @@ export async function resolveBrandNames(
   }
 
   return resolved;
+}
+
+/**
+ * The Brand each name extracted from a set of answers stands for (lowercased name -> Brand id).
+ * The client's own names go straight to its brand, so an extracted "Alaco" never becomes a
+ * competitor Brand row. Under exact matching that includes "SignUp.com" style spellings, and
+ * nothing else may merge into the client's brand: "SignUp Genius" contains "SignUp" as a whole
+ * word but is a competitor. Every other name goes through resolveBrandNames. Shared by a Live
+ * Search's answers (run-persistence.ts) and the AI Overview and Copilot answers copied into it
+ * (serp-platforms.ts), so both name brands the same way.
+ */
+export async function resolveExtractedBrands(
+  client: { id: string; brandId: string; brandName: string; domain: string | null; otherNames: string[]; exactNameMatch: boolean },
+  extracted: Iterable<string>,
+): Promise<Map<string, string>> {
+  const names = { name: client.brandName, domain: client.domain, otherNames: client.otherNames, exactNameMatch: client.exactNameMatch };
+  const clientNames = new Set([client.brandName, ...client.otherNames].map((n) => n.toLowerCase()));
+  const isClientLabel = (n: string) =>
+    clientNames.has(n.toLowerCase()) || (names.exactNameMatch && isExactClientLabel(n, names));
+  const unique = Array.from(new Set(extracted));
+  const brandIdByName = await resolveBrandNames(
+    client.id,
+    unique.filter((n) => !isClientLabel(n)),
+    client.brandId,
+    { keepOutOfClientBrand: names.exactNameMatch },
+  );
+  for (const n of clientNames) brandIdByName.set(n, client.brandId);
+  for (const n of unique) if (isClientLabel(n)) brandIdByName.set(n.toLowerCase(), client.brandId);
+  return brandIdByName;
 }

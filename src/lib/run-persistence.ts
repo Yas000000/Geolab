@@ -1,9 +1,10 @@
 import { prisma } from "@/lib/prisma";
 import { Platform, RunStatus } from "@/generated/prisma/client";
 import { PLATFORM_MAP, mapSentiment, type PipelineSentiment } from "@/lib/geo-platform-map";
-import { resolveBrandNames } from "@/lib/brand-resolution";
+import { resolveExtractedBrands } from "@/lib/brand-resolution";
+import { syncRunSerpAnswers } from "@/lib/serp-platforms";
 import { isOwnSite, siteDomain } from "@/lib/citations";
-import { isExactClientLabel, pipelineAliases } from "@/lib/client-names";
+import { pipelineAliases } from "@/lib/client-names";
 import { Agent, fetch as undiciFetch } from "undici";
 import { internalHeaders } from "@/lib/internal-key";
 import { pythonJson } from "@/lib/python-reply";
@@ -185,26 +186,11 @@ export async function callPipelineAndPersist(params: {
     // Polarion ALM" resolving to one Brand). Runs sequentially, before the
     // big write transaction, so two cells introducing the same brand-new
     // name in one run can't race-create it twice.
-    const uniqueExtractedNames = new Set<string>();
-    for (const r of pipeline.results) {
-      for (const name of r.parsed.extractedBrands) uniqueExtractedNames.add(name);
-    }
-    // The client's own names go straight to its brand, so an extracted "Alaco" never
-    // becomes a competitor Brand row. Under exact matching that includes "SignUp.com"
-    // style spellings, and nothing else may merge into the client's brand: "SignUp Genius"
-    // contains "SignUp" as a whole word but is a competitor.
-    const clientNames = new Set([brandName, ...otherNames].map((n) => n.toLowerCase()));
-    const isClientLabel = (n: string) =>
-      clientNames.has(n.toLowerCase()) || (names.exactNameMatch && isExactClientLabel(n, names));
-    const extracted = Array.from(uniqueExtractedNames);
-    const brandIdByName = await resolveBrandNames(
-      clientId,
-      extracted.filter((n) => !isClientLabel(n)),
-      brandId,
-      { keepOutOfClientBrand: names.exactNameMatch },
+    // The client's own names go straight to its brand (see resolveExtractedBrands).
+    const brandIdByName = await resolveExtractedBrands(
+      { id: clientId, brandId, brandName, domain: client?.domain ?? null, otherNames, exactNameMatch: names.exactNameMatch },
+      pipeline.results.flatMap((r) => r.parsed.extractedBrands),
     );
-    for (const n of clientNames) brandIdByName.set(n, brandId);
-    for (const n of extracted) if (isClientLabel(n)) brandIdByName.set(n.toLowerCase(), brandId);
 
     // A page of the client's own site cited as a source is a mention too,
     // even when the answer's text never names them (user's rule, 2026-11-12:
@@ -264,6 +250,9 @@ export async function callPipelineAndPersist(params: {
       where: { id: runId },
       data: { status: RunStatus.COMPLETE, completedAt: new Date() },
     });
+    // A Google & Bing check from within a day of it (one that ran first, or a retried Live
+    // Search's): its AI Overview and Copilot answers count in this run too (serp-platforms.ts).
+    await syncRunSerpAnswers(runId).catch((err) => console.error(`[run-persistence] run ${runId}: adding its Google & Bing answers failed:`, err));
 
     return { status: "COMPLETE" };
   } catch (err) {

@@ -11,7 +11,32 @@ export const PLATFORM_LABEL: Record<string, string> = {
   CLAUDE: "Claude",
   GEMINI: "Gemini",
   PERPLEXITY: "Perplexity",
+  GOOGLE_AI_OVERVIEW: "AI Overview",
+  BING_COPILOT: "Copilot",
 };
+
+/**
+ * Every platform in column order: the four AI platforms a run asks, then Google's AI Overview and
+ * Bing Copilot, whose answers come from the Google & Bing check and are copied into the Live
+ * Search run they go with (src/lib/serp-platforms.ts; the user's call, 2026-12-15: next to
+ * Perplexity, and in every percentage).
+ */
+export const PLATFORM_ORDER = ["CHATGPT", "CLAUDE", "GEMINI", "PERPLEXITY", "GOOGLE_AI_OVERVIEW", "BING_COPILOT"] as const;
+
+/** The Google & Bing check's platforms: answers the check fetched, not ones a run asked for. */
+export const SERP_PLATFORMS: readonly string[] = ["GOOGLE_AI_OVERVIEW", "BING_COPILOT"];
+
+/** Platforms whose answers don't say which source backs which claim (no Citation.spans). */
+export const UNMARKED_PLATFORMS: readonly string[] = ["PERPLEXITY", "GOOGLE_AI_OVERVIEW", "BING_COPILOT"];
+
+/** A list of platforms in column order (any unknown one last, alphabetically). */
+export function sortPlatforms<T extends string>(platforms: Iterable<T>): T[] {
+  const at = (p: string) => {
+    const i = (PLATFORM_ORDER as readonly string[]).indexOf(p);
+    return i < 0 ? PLATFORM_ORDER.length : i;
+  };
+  return [...platforms].sort((a, b) => at(a) - at(b) || a.localeCompare(b));
+}
 
 export type PipelinePlatformKey = keyof typeof PLATFORM_MAP;
 

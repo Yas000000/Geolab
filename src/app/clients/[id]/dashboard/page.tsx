@@ -4,6 +4,7 @@ import { BarChart3, ChartLine, ChartPie, Gauge, Globe, Grid3x3, Link2, ListOrder
 import { prisma } from "@/lib/prisma";
 import { requireTab } from "@/lib/viewer";
 import { clientDashboard } from "@/lib/client-dashboard";
+import { PLATFORM_LABEL, UNMARKED_PLATFORMS } from "@/lib/geo-platform-map";
 import { ClientTitle } from "@/components/client-title";
 import { LocationFilter } from "@/components/location-filter";
 import { EmptyState, EmptyAction } from "@/components/empty-state";
@@ -71,6 +72,12 @@ function KpiCard({ label, icon, children }: { label: string; icon: LucideIcon; c
       <div className="flex w-full flex-1 flex-col items-center justify-center">{children}</div>
     </section>
   );
+}
+
+// The platforms that don't mark which source backs which claim, by name.
+function unmarked(platforms: string[]): string {
+  const names = platforms.filter((p) => UNMARKED_PLATFORMS.includes(p)).map((p) => PLATFORM_LABEL[p] ?? p);
+  return names.length ? `${andList(names)} ${names.length === 1 ? "doesn't mark its" : "don't mark their"} claims.` : "";
 }
 
 export default async function ClientDashboardPage({
@@ -148,7 +155,7 @@ export default async function ClientDashboardPage({
 
       <p className="-mt-2 mb-4 text-xs text-zinc-500 dark:text-zinc-400">
         Latest Live Search, {day(data.latestDate)}
-        {locationLabel ? ` · ${locationLabel}` : ""} · {data.answers} answers from ChatGPT, Claude, Gemini and Perplexity. Changes are since
+        {locationLabel ? ` · ${locationLabel}` : ""} · {data.answers} answers from {andList(data.platforms.map((p) => p.label))}. Changes are since
         the start{startLabel ? ` (${startLabel})` : ""}.
       </p>
 
@@ -206,7 +213,7 @@ export default async function ClientDashboardPage({
           <Panel
             title="What backs your mentions"
             icon={Link2}
-            note="The page an answer links to the claim that mentions you. Perplexity doesn't mark its claims."
+            note={`The page an answer links to the claim that mentions you. ${unmarked(data.platforms.map((p) => p.platform))}`}
           >
             {data.backing && data.backing.total.mentioning > 0 ? (
               <BackingBars

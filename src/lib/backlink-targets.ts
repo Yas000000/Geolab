@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { isOwnSite } from "@/lib/citations";
+import { sortPlatforms } from "@/lib/geo-platform-map";
 
 // Backlink Targets: each prompt's rank on every platform and the client's own pages its
 // answers cite, from the most recent Live Search crawl. A prompt whose answers cite a
@@ -54,7 +55,7 @@ export async function livePlatforms(clientId: string): Promise<string[]> {
     distinct: ["platform"],
     select: { platform: true },
   });
-  return rows.map((r) => r.platform as string).sort();
+  return sortPlatforms(rows.map((r) => r.platform as string));
 }
 
 /**

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { LocationFilter } from "@/components/location-filter";
 import { InfoNote } from "@/components/info-note";
-import { PLATFORM_LABEL } from "@/lib/geo-platform-map";
+import { PLATFORM_LABEL, SERP_PLATFORMS } from "@/lib/geo-platform-map";
 import { siteDomain } from "@/lib/citations";
 import { livePlatforms, locationScopes } from "@/lib/backlink-targets";
 import {
@@ -65,7 +65,8 @@ export default async function AiSearchesPage({
   });
   if (!client) notFound();
 
-  const platforms = await livePlatforms(id);
+  // AI Overview and Copilot record no searches of their own (they come from a Google or Bing search).
+  const platforms = (await livePlatforms(id)).filter((p) => !SERP_PLATFORMS.includes(p));
   const match = nameMatcher(
     client,
     client.brands.map((b) => ({ name: b.name, aliases: b.aliases.map((a) => a.alias) })),

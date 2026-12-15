@@ -42,8 +42,9 @@ export const dynamic = "force-dynamic";
 
 // Google & Bing (the user's go-ahead, 2026-12-14): each tracked prompt's Google AI Overview and
 // Bing Copilot answer, fetched through SerpApi (src/lib/serp-check.ts) on the Live Search
-// schedule. Team only: not one of the tabs a client login can be given, and kept out of every
-// other page's figures until the results have been reviewed.
+// schedule. Team only: not one of the tabs a client login can be given. Since 2026-12-15 the AI
+// Overview and Copilot answers also count on every other page, copied into the Live Search they go
+// with (src/lib/serp-platforms.ts); this tab keeps the full answers, sources and Google's results.
 
 const day = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const time = (d: Date) => `${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "UTC" })} UTC`;
@@ -126,8 +127,11 @@ export default async function GoogleBingPage({
         className="mb-5"
         more={
           <>
-            Team only: client logins can&apos;t be given this tab, and these answers don&apos;t count toward the figures on any
-            other page. Neither Google nor Microsoft offers an API for these answers, so they come from SerpApi, which runs
+            Team only: client logins can&apos;t be given this tab. The AI Overview and Copilot answers also count on every
+            other page and in reports, as platforms beside ChatGPT, Claude, Gemini and Perplexity in the Live Search they
+            go with (the latest check within a day of it). There a search with no AI Overview isn&apos;t counted, while the
+            mention rates here are out of every search. Google organic stays on this tab and Prompt Rankings&apos; Google
+            column, out of every percentage. Neither Google nor Microsoft offers an API for these answers, so they come from SerpApi, which runs
             each search like a browser would. The checks follow the client&apos;s Live Search schedule (after the night&apos;s
             Live Searches) or run when you click Check now. Each prompt is searched once per location it&apos;s tracked in,
             from the US when it has none. Google doesn&apos;t show an AI Overview for every search, so &ldquo;No AI

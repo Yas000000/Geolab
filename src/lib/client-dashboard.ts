@@ -4,7 +4,7 @@ import { competitorStats, type CompetitorStat } from "@/lib/competitor-table";
 import { scoreMetrics } from "@/lib/monthly-report";
 import { isLiveSearchModel, siteDomain, summarizeCitations } from "@/lib/citations";
 import { summarizeMentionBacking, type BackingCounts } from "@/lib/mention-backing";
-import { PLATFORM_LABEL } from "@/lib/geo-platform-map";
+import { PLATFORM_LABEL, PLATFORM_ORDER } from "@/lib/geo-platform-map";
 
 // The Dashboard tab (the user's request, 2026-12-09: "a dashboard page with information from the
 // Rankings and Citations pages and lots of colorful graphs, charts, dials"). Everything comes from
@@ -18,7 +18,7 @@ import { PLATFORM_LABEL } from "@/lib/geo-platform-map";
 // A client tracked in several places is shown one location at a time, never blended, like
 // "Where you stand".
 
-export const PLATFORM_ORDER = ["CHATGPT", "CLAUDE", "GEMINI", "PERPLEXITY"] as const;
+// Platforms in column order: the four AI platforms, then AI Overview and Copilot (2026-12-15).
 
 export interface TrendSeries {
   key: string;
@@ -223,7 +223,8 @@ export async function clientDashboard(clientId: string, location: string): Promi
   const summary = cited(latest);
   const hasSources = latest.some((a) => a.citations.length > 0);
 
-  // What backs the mentions (claims marked by ChatGPT, Claude and Gemini only).
+  // What backs the mentions (claims marked by ChatGPT, Claude and Gemini only: Perplexity, AI
+  // Overview and Copilot mark none, so they have no spans).
   const spanAnswers = latest.filter((a) => a.platform !== "PERPLEXITY" && a.citations.some((c) => c.spans != null));
   const backingSummary = spanAnswers.length
     ? summarizeMentionBacking(

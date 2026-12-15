@@ -10,13 +10,16 @@ import { internalHeaders } from "@/lib/internal-key";
 import { pythonJson } from "@/lib/python-reply";
 import { isDue } from "@/lib/due-clients";
 import { STALE_RUN_MS } from "@/lib/scheduled-run";
+import { mapSentiment, type PipelineSentiment } from "@/lib/geo-platform-map";
+import { syncCheckRuns } from "@/lib/serp-platforms";
 
 /**
  * The Google & Bing check (the user's go-ahead, 2026-12-14): each tracked prompt's Google AI
  * Overview and Bing Copilot answer, fetched through SerpApi by the Python function
- * api/serp_check.py and saved to SerpCheck / SerpAnswer, apart from the four AI platforms'
- * runs. It runs on the client's Live Search schedule (the nightly check queues it after the
- * night's Live Searches) or from the tab's Check now button. Team only.
+ * api/serp_check.py and saved to SerpCheck / SerpAnswer. It runs on the client's Live Search
+ * schedule (the nightly check queues it after the night's Live Searches) or from the tab's Check
+ * now button. The tab is team only; since 2026-12-15 the AI Overview and Copilot answers are also
+ * copied into the Live Search run they go with, so they count on every page (serp-platforms.ts).
  */
 
 // SerpApi searches per prompt asked (per location): Google ~1.8, since most AI Overviews load in
@@ -52,7 +55,7 @@ interface SerpCheckCell {
   // Google only: the same search's page-1 regular results; null when that search failed.
   organic?: { position: number; url: string; title: string | null; domain: string }[] | null;
   searches: number;
-  parsed: { mentioned: boolean; rank: number | null; extractedBrands: string[] };
+  parsed: { mentioned: boolean; rank: number | null; sentiment?: PipelineSentiment; excerpt?: string; extractedBrands: string[] };
 }
 
 export type SerpCheckResult =
@@ -161,6 +164,8 @@ export async function runSerpCheck(clientId: string, triggeredBy: string): Promi
           sources,
           organic: organic ?? Prisma.DbNull,
           organicRank: ownOrganic.length ? Math.min(...ownOrganic) : null,
+          sentiment: named && r.parsed.sentiment ? mapSentiment(r.parsed.sentiment) : null,
+          excerpt: named && r.parsed.excerpt ? r.parsed.excerpt : null,
         };
       });
     await prisma.serpAnswer.createMany({ data: rows });
@@ -168,6 +173,9 @@ export async function runSerpCheck(clientId: string, triggeredBy: string): Promi
       where: { id: check.id },
       data: { status: RunStatus.COMPLETE, completedAt: new Date(), searches },
     });
+    // Into the Live Search run they go with, so they count on every page. The check itself is
+    // done and saved either way.
+    await syncCheckRuns(check.id).catch((err) => console.error(`[serp-check] check ${check.id}: copying its answers into a run failed:`, err));
     return { ok: true, checkId: check.id, searches, answers: rows.length };
   } catch (err) {
     return fail(`saving the answers failed: ${err instanceof Error ? err.message : String(err)}`);

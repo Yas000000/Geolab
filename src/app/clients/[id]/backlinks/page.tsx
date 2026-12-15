@@ -143,7 +143,7 @@ function BacklinkTable({ rows, platforms, crawlDate, site }: { rows: BacklinkRow
         )}
         . Live Search crawl of {crawlDate}.
       </p>
-      <div className={tableBox(true)}>
+      <div className={tableBox(true, platforms.length > 4)}>
         <SortableTable
           sticky
           columns={[

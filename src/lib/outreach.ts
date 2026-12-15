@@ -1,6 +1,7 @@
 import { Agent, fetch as undiciFetch } from "undici";
 import { prisma } from "@/lib/prisma";
 import { siteDomain, summarizeCitations, type CitedAnswer } from "@/lib/citations";
+import { sortPlatforms } from "@/lib/geo-platform-map";
 import { internalHeaders } from "@/lib/internal-key";
 
 // The Outreach Plan tab (python_pipeline/outreach.py does the research and scoring).
@@ -164,7 +165,7 @@ async function crawlRows(runId: string, ownDomain: string | null) {
   }));
   return {
     rows: [...byPrompt.values()],
-    platforms: [...new Set(answers.map((a) => a.platform))].sort(),
+    platforms: sortPlatforms(new Set(answers.map((a) => a.platform))),
     extracted,
     targets: targetSites(cited, ownDomain),
   };

@@ -1,10 +1,10 @@
 import { prisma } from "@/lib/prisma";
-import { PLATFORM_LABEL } from "@/lib/geo-platform-map";
+import { PLATFORM_LABEL, SERP_PLATFORMS, sortPlatforms } from "@/lib/geo-platform-map";
 import { benchmarkDateGroups } from "@/lib/benchmark-dates";
 import { citationTrackedRuns, isLiveSearchModel, siteDomain, summarizeCitations, type CitedAnswer } from "@/lib/citations";
 import { CRAWL_VENDOR_LABEL, latestCrawlCheck } from "@/lib/crawl-check";
 import { competitorStats, matchBenchmarkNames, nameKeys } from "@/lib/competitor-table";
-import { reportCharts, serpSection, type ReportCharts, type SerpSection } from "@/lib/report-extras";
+import { reportCharts, type ReportCharts } from "@/lib/report-extras";
 import {
   daysLabel,
   isoDay,
@@ -178,13 +178,13 @@ export interface MonthlyReportData {
   // still show it. (Per-location traffic was taken off earlier, 2026-11-20; no saved report had any.)
   traffic: { current: TrafficTotals; previous: TrafficTotals | null } | null;
   crawl: { checkedAt: string; url: string; results: { label: string; success: boolean }[] } | null;
-  // Added 2026-12-15 (src/lib/report-extras.ts); reports saved before then have neither, and
-  // show neither section.
-  serp?: SerpSection | null; // Google AI Overviews, Google page 1 and Bing Copilot in the period
+  // Added 2026-12-15 (src/lib/report-extras.ts); reports saved before then have none and don't
+  // show the chart. (A separate Google AI Overviews and Bing Copilot section was dropped the same
+  // day, when the two became platforms counted in every section: src/lib/serp-platforms.ts.)
   charts?: ReportCharts | null; // visibility over time and share of voice
 }
 
-export type ReportTakeaways = Partial<Record<"scorecard" | "platforms" | "prompts" | "competitors" | "citations" | "traffic" | "serp", string>>;
+export type ReportTakeaways = Partial<Record<"scorecard" | "platforms" | "prompts" | "competitors" | "citations" | "traffic", string>>;
 
 /**
  * Saved reports in older shapes, mapped to the current one so they still open:
@@ -334,7 +334,7 @@ function platformRows(current: Check[], previous: Check[]): PlatformRow[] {
     const m = scoreMetrics(checks);
     return { checks: m.checks, visibilityPct: m.visibilityPct, avgRank: m.avgRankWhenFound };
   };
-  const platforms = [...new Set([...current, ...previous].map((c) => c.platform))].sort();
+  const platforms = sortPlatforms(new Set([...current, ...previous].map((c) => c.platform)));
   return platforms.map((p) => ({
     platform: p,
     label: PLATFORM_LABEL[p] ?? p,
@@ -409,7 +409,7 @@ function promptMoves(current: Check[], then: Map<string, PromptThen> | null) {
   const thenByEngine = [...(then?.values() ?? [])].some((p) => p.byEngine);
   const platforms = new Set<string>(current.map((c) => c.platform));
   for (const p of then?.values() ?? []) for (const platform of p.byEngine?.keys() ?? []) platforms.add(platform);
-  const engines = [...platforms].sort().map((platform) => ({ platform, label: PLATFORM_LABEL[platform] ?? platform }));
+  const engines = sortPlatforms(platforms).map((platform) => ({ platform, label: PLATFORM_LABEL[platform] ?? platform }));
   const newWins: PromptMove[] = [];
   const rankGains: PromptMove[] = [];
   const watchlist: PromptMove[] = [];
@@ -791,17 +791,14 @@ export async function buildMonthlyReportData(
     benchmark = { ...benchmark, list: compare.info.competitors, matches };
   }
 
-  // The two sections added 2026-12-15 (src/lib/report-extras.ts). The visibility chart starts at
-  // an imported benchmark's own visibility, when it reported one.
+  // The charts added 2026-12-15 (src/lib/report-extras.ts). The visibility chart starts at an
+  // imported benchmark's own visibility, when it reported one.
   const ownBrand = client.brands[0] ? { key: client.brands[0].id, name: client.brands[0].name } : null;
   const startPoint =
     !fromRuns && compare.score?.visibilityPct != null && compare.info.startDay
       ? { date: compare.info.startDay, value: compare.score.visibilityPct, label: `${compare.info.source} benchmark` }
       : null;
-  const [serp, charts] = await Promise.all([
-    serpSection(clientId, period, compare.info, locationKey),
-    reportCharts(clientId, period, locationKey, curChecks, ownBrand, client.name, startPoint),
-  ]);
+  const charts = await reportCharts(clientId, period, locationKey, curChecks, ownBrand, client.name, startPoint);
 
   return zeroFillBenchmark({
     period,
@@ -819,10 +816,11 @@ export async function buildMonthlyReportData(
       : platformRows(curChecks, []).map((p) => ({
           ...p,
           // An imported benchmark with figures per platform: each platform against its own
-          // (a platform it didn't cover has none). Otherwise its one all-platform figure for every platform.
+          // (a platform it didn't cover has none). Otherwise its one all-platform figure for every
+          // platform, except AI Overview and Copilot: no imported benchmark covered them (2026-12-15).
           previous: compare.platformScores
             ? (compare.platformScores.get(p.platform) ?? null)
-            : compare.score?.visibilityPct != null
+            : compare.score?.visibilityPct != null && !SERP_PLATFORMS.includes(p.platform)
               ? { checks: null, visibilityPct: compare.score.visibilityPct, avgRank: compare.score.avgRankWhenFound }
               : null,
         })),
@@ -842,7 +840,6 @@ export async function buildMonthlyReportData(
           results: crawl.results.map((r) => ({ label: CRAWL_VENDOR_LABEL[r.vendor] ?? r.vendor, success: r.success })),
         }
       : null,
-    serp,
     charts,
   });
 }
@@ -1017,7 +1014,7 @@ export async function writeTakeaways(d: MonthlyReportData): Promise<ReportTakeaw
     [
       "platforms",
       platformsCompared
-        ? `${STYLE}\n\nSection: Visibility by AI Platform\nBrand: ${brand}\nPeriod: ${period}${what}${isBenchmark ? (c.byPlatform ? `\nThe benchmark has its own figures for each platform it covered; a platform with null comparison values was not part of the benchmark, so never describe it as changing.${c.dateNotes?.length ? ` The benchmark's figures are from ${c.date}, except: ${c.dateNotes.join("; ")}.` : ""}` : "\nThe benchmark has one figure for all platforms combined, so it is the comparison for every platform.") : ""}\nPer platform, visibility % and average rank when found, in the comparison then in ${d.period.label}: ${JSON.stringify(
+        ? `${STYLE}\n\nSection: Visibility by AI Platform\nBrand: ${brand}\nPeriod: ${period}${what}${isBenchmark ? (c.byPlatform ? `\nThe benchmark has its own figures for each platform it covered; a platform with null comparison values was not part of the benchmark, so never describe it as changing.${c.dateNotes?.length ? ` The benchmark's figures are from ${c.date}, except: ${c.dateNotes.join("; ")}.` : ""}` : `\nThe benchmark has one figure for all platforms combined, so it is the comparison for every platform${d.platforms.some((p) => SERP_PLATFORMS.includes(p.platform)) ? " except Google AI Overview and Bing Copilot, which it did not cover: their null comparison values mean they were not part of the benchmark, so never describe them as changing" : ""}.`) : ""}\nPer platform, visibility % and average rank when found, in the comparison then in ${d.period.label}: ${JSON.stringify(
             d.platforms.map((p) => ({
               platform: p.label,
               ...(isBenchmark ? {} : { comparison_answers: p.previous?.checks ?? 0 }),
@@ -1060,26 +1057,6 @@ export async function writeTakeaways(d: MonthlyReportData): Promise<ReportTakeaw
         comparison: citingCompared && { answers: citingCompared.answers, own_site_cited_pct: r1(citingCompared.ownSitePct) },
         top_sites: d.citations.topSites.map((s) => ({ site: s.domain, is_own_site: s.isOwn, share_pct: r1(s.sharePct), comparison_share_pct: r1(s.previousSharePct) })),
       })}\nField meanings: own_site_cited_pct = % of answers that linked to the brand's own website. share_pct = % of answers that cited that site. ${d.citations.previous ? "A null comparison value means there were no Live Search answers in the comparison." : citingCompared ? "The benchmark recorded only how often its answers cited the brand's own site, so the other comparison values are null; never describe other sites as changing." : "A null comparison value means there were no Live Search answers in the comparison."}\n\nWrite the Key Takeaway sentence now, describing how often the brand's own site is cited and which sites AI cites most.`,
-    ]);
-  }
-  if (d.serp && d.scorecard.current.checks > 0) {
-    const s = d.serp;
-    const serpFigures = (x: SerpSection["current"] | null) =>
-      x && {
-        searches: x.aio.asked,
-        ai_overview_shown_pct: r1(pct(x.aio.shown, x.aio.asked)),
-        ai_overview_mention_pct: r1(pct(x.aio.mentioned, x.aio.asked)),
-        ai_overview_avg_rank: r1(x.aio.averageRank),
-        google_page1_pct: x.organic.searched ? r1(pct(x.organic.onPage1, x.organic.searched)) : null,
-        google_rank1_searches: x.organic.searched ? x.organic.first : null,
-        google_avg_position: r1(x.organic.averagePosition),
-        copilot_answers: x.copilot.asked,
-        copilot_mention_pct: r1(pct(x.copilot.mentioned, x.copilot.asked)),
-        copilot_avg_rank: r1(x.copilot.averageRank),
-      };
-    jobs.push([
-      "serp",
-      `${STYLE}\n\nSection: Google AI Overviews and Bing Copilot (for each tracked prompt: the AI Overview Google showed, ${brand}'s place in Google's regular page-1 results for the same search, and Bing Copilot's answer)\nBrand: ${brand}\nPeriod: ${s.previous && s.compare ? `${s.compare.phrase} versus ${d.period.label}` : d.period.label}${s.previous ? "" : none("Google and Bing")}\nData: ${JSON.stringify({ comparison: serpFigures(s.previous), current: serpFigures(s.current) })}\nField meanings: searches = Google searches checked. ai_overview_shown_pct = % of those searches where Google showed an AI Overview. ai_overview_mention_pct = % of all those searches whose AI Overview mentioned the brand (a search with no AI Overview counts as not mentioned). ai_overview_avg_rank and copilot_avg_rank = average list position when mentioned (lower is better). google_page1_pct = % of searches where the brand's own website was among Google's regular page-1 results; google_rank1_searches = searches where it was the first regular result; google_avg_position = its average place when on page 1. copilot_mention_pct = % of Bing Copilot answers that mentioned the brand. These are separate from the four AI platforms in the rest of the report.\n\nWrite the Key Takeaway now as two short sentences: the first on how often Google's AI Overviews and Bing Copilot mention the brand, the second on where its site ranks on Google. Never list three items in one sentence.`,
     ]);
   }
   const results = await Promise.all(jobs.map(async ([k, prompt]) => [k, await ask(prompt).catch(() => null)] as const));

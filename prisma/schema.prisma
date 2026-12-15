@@ -23,11 +23,11 @@ enum RunSchedule {
 }
 
 model Client {
-  id        String      @id @default(cuid())
+  id        String   @id @default(cuid())
   name      String
   domain    String?
-  createdAt DateTime    @default(now())
-  updatedAt DateTime    @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // schedule drives the recurring GEO-check cadence (src/lib/scheduled-run.ts).
   // ga4PropertyId/gscSiteUrl identify which property/site the daily
@@ -46,7 +46,7 @@ model Client {
   // until restored. All its data is kept.
   archivedAt DateTime?
 
-  brands                Brand[]
+  brands                  Brand[]
   promptSets              PromptSet[]
   runs                    Run[]
   analyticsSnapshots      AnalyticsSnapshot[]
@@ -95,11 +95,11 @@ model ClientLocation {
   id        String   @id @default(cuid())
   clientId  String
   client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  label     String   // shown everywhere, and the place name the engines are told to search for: "Canada", "Vancouver, Canada"
-  country   String   // ISO 3166-1 alpha-2, for the engines' location settings: "CA"
-  region    String?  // optional, e.g. "British Columbia"
-  city      String?  // optional, e.g. "Vancouver"
-  position  Int      // display order
+  label     String // shown everywhere, and the place name the engines are told to search for: "Canada", "Vancouver, Canada"
+  country   String // ISO 3166-1 alpha-2, for the engines' location settings: "CA"
+  region    String? // optional, e.g. "British Columbia"
+  city      String? // optional, e.g. "Vancouver"
+  position  Int // display order
   createdAt DateTime @default(now())
 
   rawResponses RawResponse[]
@@ -209,16 +209,16 @@ model OutreachSite {
 // Takeaway per section -- so reopening or printing it never changes it or
 // costs another API call. Generating the same month again replaces it.
 model MonthlyReport {
-  id        String   @id @default(cuid())
-  clientId  String
-  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  id           String   @id @default(cuid())
+  clientId     String
+  client       Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
   periodStart  String // "YYYY-MM-DD", first UTC day reported
   periodEnd    String // "YYYY-MM-DD", last UTC day reported (inclusive)
-  compareLabel String @default("") // what it was compared with, for the Saved Reports list
+  compareLabel String   @default("") // what it was compared with, for the Saved Reports list
   // Which answers it covers: "" = all (every location, each in its own chapter, for a
   // client with locations), a ClientLocation id = that location only, "none" = answers
   // searched with no location.
-  location     String @default("")
+  location     String   @default("")
   data         Json
   takeaways    Json
   createdAt    DateTime @default(now())
@@ -259,22 +259,22 @@ model BenchmarkSnapshot {
   id               String   @id @default(cuid())
   clientId         String
   client           Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  source           String   // e.g. "ISA" -- room for other historical-import sources later
+  source           String // e.g. "ISA" -- room for other historical-import sources later
   snapshotDate     DateTime
   ownVisibilityPct Float?
   ownPosition      Float?
-  ownSentiment     Float?   // 0-100, as the source document reports it (e.g. 78.2)
+  ownSentiment     Float? // 0-100, as the source document reports it (e.g. 78.2)
   // #1 Rankings and Top-3 Visibility, when the source document states them
   // (MacuMira's: 24 answers at #1, 33.3%). Left null when it doesn't (Yellowbrick's
   // ISA), and reports then work them out from the prompt table instead
   // (benchmarkPromptFigures in src/lib/monthly-report.ts).
-  ownRank1Count    Int?     // answers where the client ranked #1
-  ownTop3Pct       Float?   // % of all its answers where the client ranked in the top 3
+  ownRank1Count    Int? // answers where the client ranked #1
+  ownTop3Pct       Float? // % of all its answers where the client ranked in the top 3
   // % of its answers citing the client's own site (or a subdomain), when the source
   // has the data (MacuMira's: 33.3%, from its keyword.com export). Null: the report
   // counts it as 0 there (zeroFillBenchmark).
   ownSiteCitedPct  Float?
-  sourceNote       String?  // e.g. the source PDF's filename/path, for traceability
+  sourceNote       String? // e.g. the source PDF's filename/path, for traceability
   createdAt        DateTime @default(now())
 
   competitors BenchmarkCompetitor[]
@@ -349,14 +349,14 @@ model GoogleOAuthConnection {
 // One row per client per day -- idempotent re-pulls overwrite via the
 // unique constraint rather than accumulating duplicates.
 model AnalyticsSnapshot {
-  id         String   @id @default(cuid())
-  clientId   String
-  client     Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  date       DateTime
-  sessions   Int?
+  id          String   @id @default(cuid())
+  clientId    String
+  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  date        DateTime
+  sessions    Int?
   activeUsers Int?
-  keyEvents  Int?
-  createdAt  DateTime @default(now())
+  keyEvents   Int?
+  createdAt   DateTime @default(now())
 
   @@unique([clientId, date])
   @@index([clientId])
@@ -385,16 +385,16 @@ model SearchConsoleSnapshot {
 // at all (no referrer) -- any AI-share estimate for it is applied at render
 // time from an external benchmark figure, deliberately not stored here.
 model AiTrafficSnapshot {
-  id                    String   @id @default(cuid())
-  clientId              String
-  client                Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  date                  DateTime
-  directSessions        Int?
-  aiAssistantSessions   Int?
-  referralSessions      Int?
-  referralAiSessions    Int?
-  unassignedSessions    Int?
-  unassignedAiSessions  Int?
+  id                          String   @id @default(cuid())
+  clientId                    String
+  client                      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  date                        DateTime
+  directSessions              Int?
+  aiAssistantSessions         Int?
+  referralSessions            Int?
+  referralAiSessions          Int?
+  unassignedSessions          Int?
+  unassignedAiSessions        Int?
   // AI Conversions (2026-11-23, src/lib/ai-traffic.ts). Null = not pulled yet for that day.
   // Key events (GA4's conversions) and engaged sessions in the visits counted above, the
   // whole site's totals for the averages, key events by people whose first visit came from
@@ -416,7 +416,7 @@ model AiTrafficSnapshot {
   directKeyEvents             Int?
   directEngagedSessions       Int?
   directIntroducedKeyEvents   Int?
-  createdAt             DateTime @default(now())
+  createdAt                   DateTime @default(now())
 
   @@unique([clientId, date])
   @@index([clientId])
@@ -428,21 +428,21 @@ model AiTrafficSnapshot {
 // traffic from these. `country` is GA4's countryId (ISO 3166-1 alpha-2, same
 // as ClientLocation.country). A day with no visits from that country has no row.
 model CountryTrafficSnapshot {
-  id                    String   @id @default(cuid())
-  clientId              String
-  client                Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  date                  DateTime
-  country               String
-  sessions              Int?
-  activeUsers           Int?
-  keyEvents             Int?
-  directSessions        Int?
-  aiAssistantSessions   Int?
-  referralSessions      Int?
-  referralAiSessions    Int?
-  unassignedSessions    Int?
-  unassignedAiSessions  Int?
-  createdAt             DateTime @default(now())
+  id                   String   @id @default(cuid())
+  clientId             String
+  client               Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  date                 DateTime
+  country              String
+  sessions             Int?
+  activeUsers          Int?
+  keyEvents            Int?
+  directSessions       Int?
+  aiAssistantSessions  Int?
+  referralSessions     Int?
+  referralAiSessions   Int?
+  unassignedSessions   Int?
+  unassignedAiSessions Int?
+  createdAt            DateTime @default(now())
 
   @@unique([clientId, date, country])
   @@index([clientId, country])
@@ -530,8 +530,14 @@ model Run {
 
   rawResponses RawResponse[]
 
+  // The Google & Bing check whose AI Overview and Copilot answers are among this run's answers
+  // (src/lib/serp-platforms.ts, 2026-12-15): the client's latest check within a day of it.
+  serpCheckId String?
+  serpCheck   SerpCheck? @relation(fields: [serpCheckId], references: [id], onDelete: SetNull)
+
   @@index([clientId])
   @@index([promptSetId])
+  @@index([serpCheckId])
 }
 
 enum Platform {
@@ -539,22 +545,26 @@ enum Platform {
   CHATGPT
   GEMINI
   PERPLEXITY
+  // A Google & Bing check's answers, copied into the Live Search run they go with so every
+  // figure counts them like the four AI platforms (the user's call, 2026-12-15).
+  GOOGLE_AI_OVERVIEW
+  BING_COPILOT
 }
 
 model RawResponse {
-  id           String    @id @default(cuid())
-  runId        String
-  run          Run       @relation(fields: [runId], references: [id], onDelete: Cascade)
-  promptId     String
-  prompt       Prompt    @relation(fields: [promptId], references: [id])
-  platform     Platform
-  modelId      String?
-  responseText String    @db.Text
-  createdAt    DateTime  @default(now())
+  id            String          @id @default(cuid())
+  runId         String
+  run           Run             @relation(fields: [runId], references: [id], onDelete: Cascade)
+  promptId      String
+  prompt        Prompt          @relation(fields: [promptId], references: [id])
+  platform      Platform
+  modelId       String?
+  responseText  String          @db.Text
+  createdAt     DateTime        @default(now())
   // Where the answer was searched from (Live Search with locations); null =
   // no location, every answer before locations existed.
-  locationId   String?
-  location     ClientLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  locationId    String?
+  location      ClientLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
   // Live Search only: the web searches the platform ran before answering, a
   // JSON list of strings in the order it ran them (the AI Searches tab, the
   // user's request 2026-12-08). [] = it answered without searching; null =
@@ -649,45 +659,48 @@ enum SerpEngine {
 
 /// One check of a client's tracked prompts on both engines.
 model SerpCheck {
-  id          String     @id @default(cuid())
+  id          String    @id @default(cuid())
   clientId    String
-  client      Client     @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  status      RunStatus  @default(RUNNING)
-  triggeredBy String?    // "cron", or the team member who clicked Check now
-  startedAt   DateTime   @default(now())
+  client      Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  status      RunStatus @default(RUNNING)
+  triggeredBy String? // "cron", or the team member who clicked Check now
+  startedAt   DateTime  @default(now())
   completedAt DateTime?
-  searches    Int?       // SerpApi searches it used
-  error       String?    // why it failed, when it did
+  searches    Int? // SerpApi searches it used
+  error       String? // why it failed, when it did
 
   answers SerpAnswer[]
+  runs    Run[] // the Live Search runs carrying its answers (Run.serpCheckId)
 
   @@index([clientId, startedAt])
 }
 
 /// One engine's answer to one prompt (in one location) in one check.
 model SerpAnswer {
-  id         String          @id @default(cuid())
-  checkId    String
-  check      SerpCheck       @relation(fields: [checkId], references: [id], onDelete: Cascade)
-  promptText String
-  promptKey  String          // promptKey(promptText): how GEO Rankings groups prompts, and what deleting one matches
-  locationId String?
-  location   ClientLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
-  engine     SerpEngine
-  shown      Boolean         // Google showed an AI Overview / Copilot answered
-  text       String          @db.Text // the answer as markdown ("" when not shown or the search failed)
-  error      String?         // the search failed: left out of every count
-  named      Boolean         @default(false) // the answer's text names the client (its names or domain)
-  citedAt    Int?            // the first source position that's the client's own site
-  mentioned  Boolean         @default(false) // named or cited: the portal's rule for a mention
-  rank       Int?            // where it ranks the client; cited but not named = 1 (the portal's rule)
-  brands     String[]        // the names the answer recommends, in order
-  sources    Json            // [{position, url, title, domain}], in the answer's order
+  id          String          @id @default(cuid())
+  checkId     String
+  check       SerpCheck       @relation(fields: [checkId], references: [id], onDelete: Cascade)
+  promptText  String
+  promptKey   String // promptKey(promptText): how GEO Rankings groups prompts, and what deleting one matches
+  locationId  String?
+  location    ClientLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  engine      SerpEngine
+  shown       Boolean // Google showed an AI Overview / Copilot answered
+  text        String          @db.Text // the answer as markdown ("" when not shown or the search failed)
+  error       String? // the search failed: left out of every count
+  named       Boolean         @default(false) // the answer's text names the client (its names or domain)
+  citedAt     Int? // the first source position that's the client's own site
+  mentioned   Boolean         @default(false) // named or cited: the portal's rule for a mention
+  rank        Int? // where it ranks the client; cited but not named = 1 (the portal's rule)
+  brands      String[] // the names the answer recommends, in order
+  sources     Json // [{position, url, title, domain}], in the answer's order
   // Google rows only (the user's request, 2026-12-14): the same search's page-1 regular results,
   // [{position, url, title, domain}]; null when not collected (Copilot, checks before this, a failed search).
-  organic    Json?
-  organicRank Int?           // the client's own site's best position among them; null = not on page 1
-  createdAt  DateTime        @default(now())
+  organic     Json?
+  organicRank Int? // the client's own site's best position among them; null = not on page 1
+  sentiment   Sentiment? // the parser's tone toward the client when the answer names it (added 2026-12-15)
+  excerpt     String?         @db.Text // the parser's excerpt around the client's name
+  createdAt   DateTime        @default(now())
 
   @@index([checkId])
   @@index([locationId])

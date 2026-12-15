@@ -186,7 +186,9 @@ export default async function PerformancePage() {
               as &ldquo;best plant relocation companies in the US&rdquo;. Twice a month, on the 1st and 15th, we put every prompt to four AI
               tools: ChatGPT, Claude, Gemini and Perplexity. Each reply is one <strong>answer</strong>, so 25 prompts
               give 100 answers. We call this check a <strong>Live Search</strong>, because the AI tools search
-              the web before they answer, just as they do for real people.</p>
+              the web before they answer, just as they do for real people. The same day we also search every prompt
+              on Google and Bing, and Google&apos;s AI Overview and Bing Copilot&apos;s replies count as answers too
+              (since December 15, 2026), so 25 prompts now give up to 150.</p>
                   <p>The four boxes below are averages across all clients, where every client counts the same. The charts
               compare each client&apos;s starting point with today, and the table at the bottom shows every client on its
               own. Most numbers read as &ldquo;out of every 100 answers&rdquo;: 50% means the client came up in half of
@@ -195,10 +197,10 @@ export default async function PerformancePage() {
             <Term term="Prompt">
               A question we ask the AI tools on a client&apos;s behalf, written the way a real buyer would ask it.
             </Term>
-            <Term term="Answer">One AI tool&apos;s reply to one prompt. Every number on this page is counted from answers.</Term>
+            <Term term="Answer">One AI tool&apos;s reply to one prompt, or Google&apos;s AI Overview or Bing Copilot&apos;s for it. Every number on this page is counted from answers.</Term>
             <Term term="Live Search">
               Our regular check, run on the 1st and 15th of every month: every prompt asked to all four AI tools, with web
-              search on.
+              search on, plus Google&apos;s AI Overview and Bing Copilot for the same prompts.
             </Term>
             <Term term="Start">
               Where the client was when we began working with them. It comes from the first report we ran for them,

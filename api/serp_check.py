@@ -112,6 +112,10 @@ async def _serp_check(payload: SerpCheckRequest) -> dict:
             "parsed": {
                 "mentioned": bool(parsed and parsed.mentioned),
                 "rank": parsed.rank if parsed else None,
+                # The tone toward the client and the words around its name, as a Live Search answer
+                # keeps them: AI Overview and Copilot count in the Sentiment Score (2026-12-15).
+                "sentiment": parsed.sentiment if parsed and parsed.mentioned else "n/a",
+                "excerpt": parsed.excerpt if parsed and parsed.mentioned else "",
                 "extractedBrands": [],
             },
         })

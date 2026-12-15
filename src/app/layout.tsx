@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "GEO Reporting Portal",
-  description: "AI visibility tracking across ChatGPT, Claude, Gemini and Perplexity",
+  description: "AI visibility tracking across ChatGPT, Claude, Gemini, Perplexity, Google AI Overviews and Bing Copilot",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

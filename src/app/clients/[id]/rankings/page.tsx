@@ -12,7 +12,8 @@ import {
   type RankCrawl,
   type RankSeries,
 } from "@/components/competitor-rank-chart";
-import { PLATFORM_LABEL, CATEGORY_LABEL } from "@/lib/geo-platform-map";
+import { PLATFORM_LABEL, CATEGORY_LABEL, sortPlatforms } from "@/lib/geo-platform-map";
+import { Prisma, SerpEngine } from "@/generated/prisma/client";
 import { benchmarkDateGroups } from "@/lib/benchmark-dates";
 import { isLiveSearchModel } from "@/lib/citations";
 import { geoAllTimeRange, parseISODate, resolveComparisonRange, type CompareMode, type DateRange } from "@/lib/date-range";
@@ -72,7 +73,40 @@ async function getClient(id: string) {
   });
 }
 
-type ClientData = NonNullable<Awaited<ReturnType<typeof getClient>>>;
+/**
+ * Each prompt's Google result in a run's Google & Bing check (Run.serpCheckId): where the client's
+ * own site ranks among Google's regular page-1 results (null = not on page 1), and how many
+ * regular results that page had. Prompt Rankings' Google column (the user's call, 2026-12-15:
+ * beside AI Overview and Copilot, never in a percentage).
+ */
+interface OrganicPoint {
+  key: string; // promptKey of the prompt
+  locationId: string | null;
+  rank: number | null;
+  results: number;
+}
+
+/** The client, each run with its Google results (an empty list when it has no check). */
+async function loadClient(id: string) {
+  const client = await getClient(id);
+  if (!client) return null;
+  const checkIds = [...new Set(client.runs.map((r) => r.serpCheckId).filter((x): x is string => !!x))];
+  const rows = checkIds.length
+    ? await prisma.serpAnswer.findMany({
+        where: { checkId: { in: checkIds }, engine: SerpEngine.GOOGLE_AI_OVERVIEW, organic: { not: Prisma.DbNull } },
+        select: { checkId: true, promptKey: true, locationId: true, organicRank: true, organic: true },
+      })
+    : [];
+  const byCheck = new Map<string, OrganicPoint[]>();
+  for (const r of rows) {
+    const list = byCheck.get(r.checkId) ?? [];
+    list.push({ key: r.promptKey, locationId: r.locationId, rank: r.organicRank, results: Array.isArray(r.organic) ? r.organic.length : 0 });
+    byCheck.set(r.checkId, list);
+  }
+  return { ...client, runs: client.runs.map((run) => ({ ...run, organic: (run.serpCheckId && byCheck.get(run.serpCheckId)) || [] })) };
+}
+
+type ClientData = NonNullable<Awaited<ReturnType<typeof loadClient>>>;
 type RunData = ClientData["runs"][number];
 type RawResponseData = RunData["rawResponses"][number];
 
@@ -97,6 +131,10 @@ interface PlatformRankCell {
 // each prompt's most recent crawl vs. its first crawl in the date range.
 // "periodEmpty": a Compare To period is picked but has no crawls in it.
 type PromptChangeMode = "firstLatest" | "period" | "periodEmpty";
+
+// Prompt Rankings' Google column (in a row's platforms, under this key): where the client's site
+// ranks in Google's regular results for the prompt. Not a platform: never in a percentage.
+const GOOGLE_COLUMN = "GOOGLE_ORGANIC";
 
 // Brands shown in the Competitors section's rank-by-crawl chart.
 const RANK_CHART_BRANDS = 5;
@@ -387,6 +425,46 @@ function buildPromptRankings(
 
   const avg = (arr: number[]) => (arr.length ? arr.reduce((a, c) => a + c, 0) / arr.length : null);
 
+  // The Google column: each prompt's Google result in the crawls' own checks, by the same rules as
+  // a platform's rank (the most recent crawl's figure; Change from its first to latest crawl, or
+  // vs. the Compare To period's most recent crawl). Not on page 1 counts as one place below the
+  // page's last regular result, never better than one below the other end's rank.
+  const organicOf = (run: RunData | undefined, key: string) => run?.organic.find((o) => o.key === key);
+  const runById = new Map([...primaryRuns, ...comparisonRuns].map((run) => [run.id, run]));
+  const organicChangeRuns = primaryRuns.filter((run) => changeRunIds.has(run.id));
+  function organicCell(key: string): PlatformRankCell | null {
+    const now = organicOf(runById.get(figureRunId ?? ""), key);
+    if (!now) return null;
+    const cell: PlatformRankCell = { avgRank: now.rank, movement: null, changeTitle: null, checks: 1 };
+    const describe = (pt: OrganicPoint, counted: number) =>
+      pt.rank != null ? `#${pt.rank}` : `not on page 1 (${pt.results} regular results), counted as #${counted}`;
+    const counted = (pt: OrganicPoint, other: OrganicPoint) => pt.rank ?? Math.max(pt.results + 1, (other.rank ?? 0) + 1);
+    if (mode === "firstLatest") {
+      const points = organicChangeRuns
+        .map((run) => ({ run, pt: organicOf(run, key) }))
+        .filter((x): x is { run: RunData; pt: OrganicPoint } => !!x.pt);
+      const first = points[0];
+      const latest = points.at(-1);
+      if (!first || !latest) return cell;
+      if (first.run.id === latest.run.id) return { ...cell, changeTitle: `Only one crawl with Google's results so far (${crawlDay(latest.run.startedAt)})` };
+      if (first.pt.rank == null && latest.pt.rank == null) {
+        return { ...cell, changeTitle: `Not on page 1 on ${crawlDay(first.run.startedAt)} or ${crawlDay(latest.run.startedAt)}` };
+      }
+      const f = counted(first.pt, latest.pt);
+      const l = counted(latest.pt, first.pt);
+      return {
+        ...cell,
+        movement: f - l,
+        changeTitle: `${describe(first.pt, f)} on ${crawlDay(first.run.startedAt)} → ${describe(latest.pt, l)} on ${crawlDay(latest.run.startedAt)}`,
+      };
+    }
+    if (hasComparison) {
+      const then = organicOf(runById.get(comparisonFigureRunId ?? ""), key);
+      if (then?.rank != null && now.rank != null) return { ...cell, movement: then.rank - now.rank };
+    }
+    return cell;
+  }
+
   // Change is always a number (user's rules, 2026-11-13): an answer the
   // client isn't in counts as one place below the last brand it names, but
   // never better than one place below the client's rank in the other crawl,
@@ -522,6 +600,8 @@ function buildPromptRankings(
         }
         platformCells[platform] = { avgRank, ...change, checks: p?.primaryChecks ?? 0 };
       }
+      const google = organicCell(key);
+      if (google) platformCells[GOOGLE_COLUMN] = google;
       const visibilityPct = a.checks ? (a.mentioned / a.checks) * 100 : 0;
       const top3Rate = a.mentioned ? (a.top3Count / a.mentioned) * 100 : null;
       const shareOfVoicePct = a.totalMentionRows ? (a.clientMentionRows / a.totalMentionRows) * 100 : null;
@@ -581,9 +661,7 @@ function buildDashboardData(
     client.benchmarkSnapshots.map((s) => s.snapshotDate),
   );
 
-  const platformsAvailable = Array.from(
-    new Set(completeRuns.flatMap((run) => run.rawResponses.map((r) => r.platform))),
-  ).sort();
+  const platformsAvailable = sortPlatforms(new Set(completeRuns.flatMap((run) => run.rawResponses.map((r) => r.platform))));
 
   const primaryRuns = completeRuns.filter((run) => inWindow(run, dateRange));
   const comparisonRuns = comparisonRange ? completeRuns.filter((run) => inWindow(run, comparisonRange)) : [];
@@ -814,6 +892,7 @@ function forLocation(client: ClientData, locationId: string): ClientData {
     runs: client.runs.map((run) => ({
       ...run,
       rawResponses: run.rawResponses.filter((r) => (r.locationId ?? "") === locationId),
+      organic: run.organic.filter((o) => (o.locationId ?? "") === locationId),
     })),
   };
 }
@@ -847,7 +926,7 @@ export default async function ClientRankingsPage({
       ? { start: parseISODate(compareStartParam), end: parseISODate(compareEndParam) }
       : null;
 
-  const client = await getClient(id);
+  const client = await loadClient(id);
   if (!client) notFound();
 
   // On All Time, "Compare To" resolves against the All Time span itself -- the dates the
@@ -1042,7 +1121,7 @@ export default async function ClientRankingsPage({
 }
 
 const COMMON_NOTE =
-  "Figures are from the most recent crawl, shown per platform regardless of the Models filter above. An answer that cites your site without naming you counts as #1, the same as a mention outside the AI's list.";
+  "Figures are from the most recent crawl, shown per platform regardless of the Models filter above. An answer that cites your site without naming you counts as #1, the same as a mention outside the AI's list. AI Overview and Copilot are the answers Google's AI Overview and Bing Copilot give for the same prompts, searched within a day of each Live Search: they count like the other platforms, and a search where Google shows no AI Overview isn't counted. Google is where your site ranks among Google's regular page-1 results for that search; it isn't counted in Visibility, Top-3 Rate or Share of Voice.";
 
 /**
  * What the Prompt Rankings changes compare, for this view's data: a one-sentence lead and the
@@ -1156,6 +1235,20 @@ const PROMPT_HEAD =
   "sticky left-0 z-[3] min-w-[11rem] md:min-w-[16rem] px-4 py-2 shadow-[inset_-1px_0_0_var(--color-zinc-200)] dark:shadow-[inset_-1px_0_0_var(--color-zinc-800)]";
 const DIVIDED = "border-l border-zinc-100 px-3 py-2 text-right tabular-nums whitespace-nowrap dark:border-zinc-900";
 
+/** A header label on two lines, split at its last space, so the table fits from 1536px wide (2026-12-15). */
+function twoLines(label: string): ReactNode {
+  const i = label.lastIndexOf(" ");
+  return i < 0 ? (
+    label
+  ) : (
+    <>
+      {label.slice(0, i)}
+      <br />
+      {label.slice(i + 1)}
+    </>
+  );
+}
+
 /**
  * Prompt Rankings: a table per category, each platform's rank ("#2") with its change beside it,
  * then the three percentages with theirs. Column headers sort; the header stays in view while
@@ -1177,18 +1270,30 @@ function PromptRankingTables({ data }: { data: DashboardData }) {
     promptGroups.set(p.category ?? "uncategorized", list);
   }
   const head = "border-l border-zinc-200 px-3 py-2 whitespace-nowrap dark:border-zinc-800";
+  // The platforms' columns, then Google's when the crawls have its results (2026-12-15).
+  const rankColumns = promptRankings.some((p) => p.platforms[GOOGLE_COLUMN]) ? [...platformsAvailable, GOOGLE_COLUMN] : platformsAvailable;
   const columns: SortableColumn[] = [
     { label: "Prompt", className: PROMPT_HEAD, sort: "asc" },
-    ...platformsAvailable.map(
-      (p): SortableColumn => ({
-        label: PLATFORM_LABEL[p] ?? p,
-        className: head,
-        align: "right",
-        sort: "asc",
-        title: `Your rank in ${PLATFORM_LABEL[p] ?? p}'s answer, with its change beside it`,
-      }),
+    ...rankColumns.map(
+      (p): SortableColumn =>
+        p === GOOGLE_COLUMN
+          ? {
+              label: "Google",
+              className: head,
+              align: "right",
+              sort: "asc",
+              title:
+                "Where your site ranks among Google's regular page-1 results for the same search, with its change beside it. Not counted in Visibility, Top-3 Rate or Share of Voice",
+            }
+          : {
+              label: twoLines(PLATFORM_LABEL[p] ?? p),
+              className: head,
+              align: "right",
+              sort: "asc",
+              title: `Your rank in ${PLATFORM_LABEL[p] ?? p}'s answer, with its change beside it`,
+            },
     ),
-    ...PP_COLUMNS.map((c): SortableColumn => ({ label: c.label, className: head, align: "right", sort: "desc" })),
+    ...PP_COLUMNS.map((c): SortableColumn => ({ label: twoLines(c.label), className: head, align: "right", sort: "desc" })),
   ];
   const none = <span className="text-zinc-300 dark:text-zinc-700">—</span>;
   return (
@@ -1198,14 +1303,14 @@ function PromptRankingTables({ data }: { data: DashboardData }) {
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-400 dark:text-zinc-500">
             {CATEGORY_LABEL[category] ?? category}
           </h3>
-          <div className={tableBox(true)}>
+          <div className={tableBox(true, rankColumns.length > 5)}>
             <SortableTable
               sticky
               columns={columns}
               rows={prompts.map((p) => ({
                 key: p.key,
                 className: "bg-white dark:bg-zinc-950",
-                values: [p.text, ...platformsAvailable.map((pl) => p.platforms[pl]?.avgRank ?? null), ...PP_COLUMNS.map((c) => c.pct(p))],
+                values: [p.text, ...rankColumns.map((pl) => p.platforms[pl]?.avgRank ?? null), ...PP_COLUMNS.map((c) => c.pct(p))],
                 cells: (
                   <>
                     <td className={`${PROMPT_COL} bg-white px-4 py-2 text-zinc-700 dark:bg-zinc-950 dark:text-zinc-300`}>
@@ -1214,10 +1319,14 @@ function PromptRankingTables({ data }: { data: DashboardData }) {
                         <span>{p.text}</span>
                       </div>
                     </td>
-                    {platformsAvailable.map((pl) => {
+                    {rankColumns.map((pl) => {
                       const cell = p.platforms[pl];
                       return (
-                        <td key={pl} className={DIVIDED}>
+                        <td
+                          key={pl}
+                          className={DIVIDED}
+                          title={pl === GOOGLE_COLUMN && cell && cell.avgRank == null ? "Not on Google's page 1" : undefined}
+                        >
                           {cell?.avgRank != null ? <span className="text-zinc-900 dark:text-zinc-100">{rankText(cell.avgRank)}</span> : none}
                           <ChangeChip kind="rank" value={cell?.movement} title={cell?.changeTitle} />
                         </td>

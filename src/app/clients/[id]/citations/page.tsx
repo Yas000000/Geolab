@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { ModelFilter } from "@/components/model-filter";
 import { LocationFilter } from "@/components/location-filter";
 import { DateRangePicker } from "@/components/date-range-picker";
-import { PLATFORM_LABEL } from "@/lib/geo-platform-map";
+import { PLATFORM_LABEL, UNMARKED_PLATFORMS, sortPlatforms } from "@/lib/geo-platform-map";
 import { geoAllTimeRange, parseISODate, resolveComparisonRange, type CompareMode, type DateRange } from "@/lib/date-range";
 import { citationTrackedRuns, shortUrl, siteDomain, summarizeCitations, type CitedAnswer } from "@/lib/citations";
 import { summarizeMentionBacking, type BackingCounts } from "@/lib/mention-backing";
@@ -174,9 +174,7 @@ export default async function ClientCitationsPage({
   // On All Time, "Compare To" resolves against the All Time span itself -- the dates the
   // picker prints as "vs. ..." -- so Last Period / Last Year falls before the first crawl.
   const comparisonRange = resolveComparisonRange(dateRange ?? allTimeRange, compareMode, customCompareRange);
-  const platformsAvailable = Array.from(
-    new Set(citationTrackedRuns(client.runs).flatMap((run) => run.rawResponses.map((r) => r.platform))),
-  ).sort();
+  const platformsAvailable = sortPlatforms(new Set(citationTrackedRuns(client.runs).flatMap((run) => run.rawResponses.map((r) => r.platform))));
 
   const primaryAnswers = answersIn(client, dateRange, platformFilter, locationId);
   const summary = summarizeCitations(primaryAnswers, ownDomain);
@@ -196,7 +194,7 @@ export default async function ClientCitationsPage({
     .sort((a, b) => b.summary.answersCitingOwnSite - a.summary.answersCitingOwnSite || a.text.localeCompare(b.text));
 
   // What backs your mentions: only crawls that saved per-claim citation spans
-  // (Live Search since 2026-11-13), and not Perplexity, which gives none.
+  // (Live Search since 2026-11-13), and not Perplexity, AI Overview or Copilot, which give none.
   // A mention is any reference to the client: name, domain in the text, or
   // the client's site cited (see src/lib/mention-backing.ts). Answer text is
   // fetched only for answers that could matter -- ones whose text contains a
@@ -213,7 +211,7 @@ export default async function ClientCitationsPage({
   );
   const backingScope = spanRuns
     .flatMap((run) => run.rawResponses)
-    .filter((r) => r.platform !== "PERPLEXITY" && (!platformFilter || r.platform === platformFilter))
+    .filter((r) => !UNMARKED_PLATFORMS.includes(r.platform) && (!platformFilter || r.platform === platformFilter))
     .filter((r) => locationId === undefined || (r.locationId ?? "") === locationId);
   const backingTexts =
     backingScope.length && brandNames.length
@@ -464,7 +462,7 @@ export default async function ClientCitationsPage({
                 <>
                   Every answer that mentions {brandName} by name or by linking your site counts. Your Site counts answers
                   that link at least one of your pages, even alongside others. ChatGPT, Claude and Gemini only:
-                  Perplexity doesn&apos;t say which source backs which part of its answer.
+                  Perplexity, AI Overview and Copilot don&apos;t say which source backs which part of their answers.
                   {spanRuns.length > 0 &&
                     ` Based on ${spanRuns.length} Live Search crawl${spanRuns.length === 1 ? "" : "s"} in this range; crawls from before mid-November 2026 didn't save this.`}
                 </>
@@ -473,9 +471,9 @@ export default async function ClientCitationsPage({
               When an answer mentions you, the page it links to for that mention: your own site, a third-party page or
               nothing.
             </InfoNote>
-            {platformFilter === "PERPLEXITY" ? (
+            {platformFilter && UNMARKED_PLATFORMS.includes(platformFilter) ? (
               <div className={`${card} text-sm text-zinc-500 dark:text-zinc-400`}>
-                Not available for Perplexity. Pick All Models, ChatGPT, Claude or Gemini.
+                Not available for {PLATFORM_LABEL[platformFilter] ?? platformFilter}. Pick All Models, ChatGPT, Claude or Gemini.
               </div>
             ) : spanRuns.length === 0 ? (
               <div className={`${card} text-sm text-zinc-500 dark:text-zinc-400`}>
@@ -566,9 +564,8 @@ export default async function ClientCitationsPage({
                               </td>
                               <td className="px-4 py-2 text-right tabular-nums">{p.answers}</td>
                               <td className="px-4 py-2 whitespace-nowrap text-zinc-600 dark:text-zinc-400">
-                                {p.platforms
+                                {sortPlatforms(p.platforms)
                                   .map((pl) => PLATFORM_LABEL[pl] ?? pl)
-                                  .sort()
                                   .join(", ")}
                               </td>
                             </>
