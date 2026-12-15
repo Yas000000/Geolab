@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { PrintButton } from "@/components/print-button";
+import { ReportSovDonut, ReportTrendChart, brandColorByName } from "@/components/report-charts";
+import type { SerpPromptCell, SerpSection } from "@/lib/report-extras";
 import {
   normalizeReportData,
   trafficCaveat,
@@ -216,6 +218,54 @@ function scoreCards(cur: ScoreMetrics, prev: CompareScore | null, fromBenchmark:
   ];
 }
 
+/**
+ * The Google AI Overviews and Bing Copilot tiles (2026-12-15), in three columns: AI Overview,
+ * Google page 1, Copilot. The first three are also the Locations at a Glance rows.
+ */
+function serpCards(s: SerpSection) {
+  const rate = (n: number, d: number) => (d ? (n / d) * 100 : null);
+  const cur = s.current;
+  const prev = s.previous;
+  const page1 = (f: SerpSection["current"] | null) => (f && f.organic.searched ? rate(f.organic.onPage1, f.organic.searched) : null);
+  // Google's own results were added on Dec 15, 2026: a check before then has none to compare with.
+  const organicThen = !!prev && prev.organic.searched > 0;
+  const card = (label: string, now: number | null, then: number | null | undefined, kind: ChangeKind, had = !!prev) => ({
+    label,
+    value: kind === "rank" ? fmtRank(now) : fmtPct(now),
+    prev: had ? (kind === "rank" ? fmtRank(then) : fmtPct(then)) : null,
+    diff: had ? change(now, then, kind) : null,
+    ...(prev && !had ? { missing: "Not checked then" } : {}),
+  });
+  return [
+    card("AI Overview Mentions", rate(cur.aio.mentioned, cur.aio.asked), prev && rate(prev.aio.mentioned, prev.aio.asked), "pts"),
+    card("Google Page 1", page1(cur), page1(prev), "pts", organicThen),
+    card("Copilot Mentions", rate(cur.copilot.mentioned, cur.copilot.asked), prev && rate(prev.copilot.mentioned, prev.copilot.asked), "pts"),
+    card("AI Overview Avg Rank", cur.aio.averageRank, prev?.aio.averageRank, "rank"),
+    card("Google Avg Position", cur.organic.averagePosition, prev?.organic.averagePosition, "rank", organicThen),
+    card("Copilot Avg Rank", cur.copilot.averageRank, prev?.copilot.averageRank, "rank"),
+  ];
+}
+
+/** Share of voice (2026-12-15): the Dashboard's donut, from the Competitors table's own figures. */
+function SovBox({ charts, brand, P }: { charts: NonNullable<MonthlyReportData["charts"]>; brand: string; P: string }) {
+  return (
+    <div className="rounded-lg border border-[#E8D8D8] px-5 py-4">
+      <h3 className="text-[13px] font-bold text-[#1E1E1E]">Share of Voice</h3>
+      <p className="mb-3 text-[11px] text-zinc-500">
+        Each brand&apos;s share of every brand mention in AI answers in {P}: {brand} and the three brands mentioned most.
+      </p>
+      <ReportSovDonut segments={charts.sov} colorKeys={charts.colorKeys} />
+    </div>
+  );
+}
+
+/** One prompt's best result on an engine: "#2", or why there's no rank. */
+function SerpResultCell({ v, none }: { v: SerpPromptCell | "notOnPage1"; none: string }) {
+  if (typeof v === "number") return <span className="font-semibold">#{v}</span>;
+  const text = v === "notMentioned" ? "Not mentioned" : v === "notShown" ? none : v === "notOnPage1" ? "Not on page 1" : "n/a";
+  return <span className="text-zinc-500">{text}</span>;
+}
+
 function TrafficRow({ label, cur, prev }: { label: string; cur: number | null; prev: number | null | undefined }) {
   return (
     <tr className="border-t border-[#F0E6E6]">
@@ -345,6 +395,32 @@ function answerSections({
           </>
         )}
       </section>
+
+      {/* Visibility Over Time (2026-12-15): the Dashboard's chart, Live Search by Live Search up to the period's end */}
+      {d.charts?.trend && (
+        <section className="rpt-page">
+          <SectionHeader
+            n={++counter.n}
+            title={titled("Visibility Over Time")}
+            sub={`How often AI answers mention ${brand} and its three most mentioned competitors, Live Search by Live Search, up to the end of ${P}, and each brand's share of voice.`}
+          />
+          <ReportTrendChart trend={d.charts.trend} colorKeys={d.charts.colorKeys} period={d.period} />
+          <p className="mt-6 text-[11px] leading-relaxed text-zinc-500">
+            Each point is one Live Search: ChatGPT, Claude, Gemini and Perplexity answering every tracked prompt with live web
+            search{location ? ` as if from ${location}` : ""}. The figure is the share of its answers that mention the brand.
+            The shaded band is {P}
+            {d.charts.trend.start ? `, and the first point is ${c.phrase}` : ""}. The Executive Scorecard combines every
+            answer in {P}
+            {d.runs.current.training > 0 ? ", including answers from the AI's training data, which aren't charted here" : ""}, so
+            its figures can differ from any single point. Like any AI answer, these vary from one search to the next.
+          </p>
+          {d.charts.sov.length > 0 && (
+            <div className="mt-6">
+              <SovBox charts={d.charts} brand={brand} P={P} />
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Platforms */}
       {d.platforms.length > 0 && (
@@ -500,6 +576,12 @@ function answerSections({
             title={titled("Competitors")}
             sub={`The most mentioned brands in AI answers in ${P}${competitorsCompared ? `, compared with ${c.phrase}` : ""}.`}
           />
+          {/* Share of voice sits under the trend chart; here only when there's no chart (it would push the table onto a second page) */}
+          {d.charts && !d.charts.trend && d.charts.sov.length > 0 && (
+            <div className="mb-6">
+              <SovBox charts={d.charts} brand={brand} P={P} />
+            </div>
+          )}
           <Table>
             <thead className="bg-[#FAF5F5]">
               <tr>
@@ -517,7 +599,17 @@ function answerSections({
               {d.competitors.map((row) => (
                 <tr key={row.name} className={`border-t border-[#F0E6E6] ${row.isClient ? "bg-[#FDECEC] font-semibold" : ""}`}>
                   <td className={`${td} tabular-nums text-zinc-500`}>{row.rank != null ? `#${row.rank}` : "n/a"}</td>
-                  <td className={td}>{row.name}</td>
+                  <td className={td}>
+                    {/* The brand's color in the charts, so the table and the charts read together. */}
+                    {brandColorByName(d.charts, row.name) && (
+                      <span
+                        aria-hidden="true"
+                        className="mr-1.5 inline-block h-2 w-2 rounded-[2px] align-middle"
+                        style={{ background: brandColorByName(d.charts, row.name)! }}
+                      />
+                    )}
+                    {row.name}
+                  </td>
                   <td className={tdR}>{fig(row.current, "position")}</td>
                   {competitorsCompared && (
                     <td className={tdR}>
@@ -636,7 +728,111 @@ function answerSections({
         </section>
       )}
 
+      {/* Google AI Overviews and Bing Copilot (2026-12-15): the Google & Bing tab's figures for the period */}
+      {d.serp && cur.checks > 0 && serpPage({ s: d.serp, t, brand, P, site: d.domain, location, n: ++counter.n, title: titled("Google AI Overviews and Bing Copilot"), comparePhrase: c.phrase, compareKind: c.kind, compareLabel: c.label })}
     </>
+  );
+}
+
+/** The Google AI Overviews and Bing Copilot section (its own function: answerSections is long enough). */
+function serpPage({
+  s,
+  t,
+  brand,
+  P,
+  site,
+  location,
+  n,
+  title,
+  comparePhrase,
+  compareKind,
+  compareLabel,
+}: {
+  s: SerpSection;
+  t: ReportTakeaways;
+  brand: string;
+  P: string;
+  site: string | null;
+  location: string | undefined;
+  n: number;
+  title: string;
+  comparePhrase: string;
+  compareKind: string;
+  compareLabel: string;
+}) {
+  const compared = !!(s.previous && s.compare);
+  // "in November 2026" or "at the first check", for the tiles' "was" line.
+  const then = s.compare?.kind === "period" ? `in ${s.compare.label}` : "at the first check";
+  // Why a tile has no "was": the comparison period had no check, or Google and Bing were first
+  // checked in this period (a benchmark or the first crawl came before they were tracked).
+  const days = s.checkDays.map((d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }));
+  const missing = compareKind === "previous" || compareKind === "custom" ? `No check in ${compareLabel}` : `First checked ${days[0]}`;
+  const cards = serpCards(s);
+  const cur = s.current;
+  const checks = s.checkDays.length;
+  const siteName = site ? site.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, "") : `${brand}'s site`;
+  const andList = (xs: string[]) => xs.reduce((acc, x, i) => (i === 0 ? x : `${acc}${i === xs.length - 1 ? " and " : ", "}${x}`), "");
+  return (
+    <section className="rpt-page">
+      <SectionHeader
+        n={n}
+        title={title}
+        sub={`Google's AI Overviews, Google's page-1 results and Bing Copilot's answers for the tracked prompts in ${P}${compared ? `, compared with ${s.compare!.phrase}` : ""}.`}
+      />
+      <div className="grid grid-cols-3 gap-3">
+        {cards.map((card) => (
+          <StatCard key={card.label} then={then} missing={missing} {...card} />
+        ))}
+      </div>
+      {/* Takeaway up top: the prompt table below runs long. */}
+      <div className="mb-5">
+        <Takeaway text={t.serp} />
+      </div>
+      <p className="mb-5 text-[11px] leading-relaxed text-zinc-500">
+        Based on {fmtInt(cur.aio.asked)} Google searches and {fmtInt(cur.copilot.asked)} Bing Copilot answers from{" "}
+        {checks === 1 ? `the ${days[0]} check` : `${checks} checks in ${P} (${andList(days)})`}, each prompt searched the way a person would
+        {location ? ` from ${location}` : ""}. Google showed an AI Overview for {fmtInt(cur.aio.shown)} of the searches (
+        {fmtPct(cur.aio.asked ? (cur.aio.shown / cur.aio.asked) * 100 : null)}). AI Overview Mentions is the share of all the
+        searches whose AI Overview mentions {brand} or cites {siteName}, so a search with no AI Overview counts as not
+        mentioned; a mention only in the sources ranks #1, the same rule as the rest of this report. Google Page 1 is the share
+        of the same searches where {siteName} is among Google&apos;s regular page-1 results
+        {cur.organic.searched ? `, and it was the first result in ${fmtInt(cur.organic.first)}` : ""}. These answers are kept
+        apart from ChatGPT, Claude, Gemini and Perplexity, so they don&apos;t change any other figure in this report.
+        {compared && s.compare?.kind === "firstCheck" && ` The comparison is ${s.compare.phrase}, since this report compares the AI platforms with ${comparePhrase}, before Google and Bing were tracked.`}
+      </p>
+      <h3 className="mb-2 text-[13px] font-bold text-[#1E1E1E]">Every Prompt</h3>
+      <Table>
+        <thead className="bg-[#FAF5F5]">
+          <tr>
+            <th className={th}>Prompt</th>
+            <th className={`${th} text-center`}>AI Overview</th>
+            <th className={`${th} text-center`}>Google</th>
+            <th className={`${th} text-center`}>Copilot</th>
+          </tr>
+        </thead>
+        <tbody>
+          {s.prompts.map((p) => (
+            <tr key={p.text} className="border-t border-[#F0E6E6]">
+              <td className={td}>{p.text}</td>
+              <td className={`${td} text-center whitespace-nowrap`}>
+                <SerpResultCell v={p.aio} none="No AI Overview" />
+              </td>
+              <td className={`${td} text-center whitespace-nowrap`}>
+                <SerpResultCell v={p.organic} none="Not on page 1" />
+              </td>
+              <td className={`${td} text-center whitespace-nowrap`}>
+                <SerpResultCell v={p.copilot} none="No answer" />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+      <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
+        {checks > 1 ? `Each prompt's best result across the ${checks} checks. ` : ""}AI Overview and Copilot show {brand}&apos;s
+        place in the answer&apos;s list; Google shows where {siteName} ranks among the regular results. The prompts are
+        questions, not keywords, so Google&apos;s column isn&apos;t a keyword ranking.
+      </p>
+    </section>
   );
 }
 
@@ -658,10 +854,14 @@ function locationsAtAGlance({ d, counter }: { d: MonthlyReportData; counter: { n
       ...(cit
         ? [{ label: "Answers Citing Your Site", value: fmtPct(cit.current.ownSitePct), prev: citingThen != null ? fmtPct(citingThen) : null, diff: change(cit.current.ownSitePct, citingThen, "pts") }]
         : []),
+      // Google and Bing (2026-12-15): their mention rates and Google page 1; "was" is that section's own comparison.
+      ...(l.data.serp ? serpCards(l.data.serp).slice(0, 3) : []),
     ];
   };
   // Every measure any location has, in order.
   const labels = [...new Set(chapters.flatMap((l) => metric(l).map((m) => m.label)))];
+  // Google and Bing compare with their first check when the report compares with a benchmark or the first crawl.
+  const serpFirstCheck = chapters.map((l) => l.data.serp?.compare).find((x) => x?.kind === "firstCheck")?.phrase ?? null;
   return (
     <section className="rpt-page">
       <SectionHeader
@@ -713,8 +913,10 @@ function locationsAtAGlance({ d, counter }: { d: MonthlyReportData; counter: { n
       <p className="mt-4 text-[11px] leading-relaxed text-zinc-500">
         Each location&apos;s answers were searched as if from there; the figures are never combined across locations. &quot;Was&quot;
         is {then}
-        {isBenchmark ? ", the same benchmark for every location" : ""}. Each location&apos;s own chapter follows, with its platforms,
-        prompts, competitors and citations.
+        {isBenchmark ? ", the same benchmark for every location" : ""}
+        {serpFirstCheck ? `; for the Google and Bing rows it's ${serpFirstCheck}, since they were tracked after that` : ""}. Each
+        location&apos;s own chapter follows, with its platforms, prompts, competitors and citations
+        {chapters.some((l) => l.data.serp) ? ", then Google and Bing" : ""}.
       </p>
     </section>
   );
@@ -772,6 +974,11 @@ export default async function MonthlyReportPage({ params }: { params: Promise<{ 
           <div>
             <strong className="text-white">AI platforms:</strong> {d.platforms.map((p) => p.label).join(", ") || "n/a"}
           </div>
+          {(d.serp || d.byLocation?.some((l) => l.data.serp)) && (
+            <div>
+              <strong className="text-white">Search engines:</strong> Google AI Overviews, Google page-1 results and Bing Copilot
+            </div>
+          )}
         </div>
         <div className="absolute right-[0.7in] bottom-[0.6in] left-[0.7in] flex justify-between border-t border-white/35 pt-4 text-[11px] text-white/75">
           <span>Prepared by Interdependence</span>
