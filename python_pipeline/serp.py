@@ -18,12 +18,24 @@ What the live tests showed (2026-12-14, 18 searches):
 """
 
 import asyncio
+import logging
 import os
 import re
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 import httpx
+
+# SerpApi takes its key in the URL (api_key=...), and httpx logs every request's full URL at
+# INFO, so until 2026-12-15 every search wrote the key into Vercel's logs. Only its warnings now.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+_KEY_IN_TEXT = re.compile(r"api_key=[^&\s\"']+")
+
+
+def _scrub(text: str) -> str:
+    """An error message with the key taken out (an httpx error can quote the request URL)."""
+    return _KEY_IN_TEXT.sub("api_key=***", text)
+
 
 SERPAPI_URL = "https://serpapi.com/search.json"
 ENGINES = ("google_ai_overview", "bing_copilot")
@@ -189,7 +201,7 @@ async def _search(http: httpx.AsyncClient, params: dict) -> dict:
                 await asyncio.sleep(RETRY_PAUSE_S)
                 continue
             break
-    raise SerpApiError(str(last) if isinstance(last, SerpApiError) else f"{type(last).__name__}: {last}")
+    raise SerpApiError(_scrub(str(last) if isinstance(last, SerpApiError) else f"{type(last).__name__}: {last}"))
 
 
 async def _search_located(http: httpx.AsyncClient, params: dict, place: str | None) -> dict:

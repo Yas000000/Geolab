@@ -7,6 +7,7 @@ import { labelNamesClient, pipelineAliases } from "@/lib/client-names";
 import { isOwnSite, siteDomain } from "@/lib/citations";
 import { promptKey } from "@/lib/parse-prompts";
 import { internalHeaders } from "@/lib/internal-key";
+import { pythonJson } from "@/lib/python-reply";
 import { isDue } from "@/lib/due-clients";
 import { STALE_RUN_MS } from "@/lib/scheduled-run";
 
@@ -25,7 +26,8 @@ export const SERP_SEARCHES_PER_ASK = 2.8;
 // checks to about this many an hour, so one client's burst on top still stays under it.
 export const SERP_SEARCHES_PER_HOUR = 600;
 
-// The Python function answers only when the whole check is done (up to its 800s limit).
+// The check can take up to the Python function's 800s limit. Since 2026-12-15 its reply starts at
+// once and keeps the line busy (src/lib/python-reply.ts); these limits stay as a backstop.
 const serpAgent = new Agent({ headersTimeout: 900_000, bodyTimeout: 900_000 });
 
 /** PYTHON_SERP_CHECK_URL wins for local dev; otherwise the stable production domain (see scheduled-run.ts pipelineUrl). */
@@ -122,7 +124,7 @@ export async function runSerpCheck(clientId: string, triggeredBy: string): Promi
       dispatcher: serpAgent,
     });
     if (!res.ok) return fail(`serp_check returned ${res.status}: ${(await res.text()).slice(0, 300)}`);
-    const body = (await res.json()) as { results: SerpCheckCell[]; meta: { searches: number } };
+    const body = await pythonJson<{ results: SerpCheckCell[]; meta: { searches: number } }>(res, "serp_check");
     results = body.results;
     searches = body.meta?.searches ?? 0;
   } catch (err) {

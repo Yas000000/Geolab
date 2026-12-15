@@ -6,14 +6,17 @@ import { isOwnSite, siteDomain } from "@/lib/citations";
 import { isExactClientLabel, pipelineAliases } from "@/lib/client-names";
 import { Agent, fetch as undiciFetch } from "undici";
 import { internalHeaders } from "@/lib/internal-key";
+import { pythonJson } from "@/lib/python-reply";
 import type { ScheduleValue } from "@/lib/schedule-options";
 
-// The Python pipeline replies only once the whole run is done, so no
-// response headers arrive until then. Node's built-in fetch gives up after
+// The Python pipeline used to reply only once the whole run was done, so no
+// response headers arrived until then. Node's built-in fetch gives up after
 // 300s without headers (undici's default headersTimeout/bodyTimeout) --
 // that would silently cap every run at 300s even though the run routes'
 // maxDuration is 800s (Pro plan). Set just above 800s so the platform's
-// own duration limit, not this client, is what ends a stuck call.
+// own duration limit, not this client, is what ends a stuck call. Since
+// 2026-12-15 the reply starts at once and keeps the line busy while the run
+// works (src/lib/python-reply.ts); these limits stay as a backstop.
 const pipelineAgent = new Agent({ headersTimeout: 900_000, bodyTimeout: 900_000 });
 
 interface PipelinePromptGroup {
@@ -136,7 +139,7 @@ export async function callPipelineAndPersist(params: {
     if (!res.ok) {
       throw new Error(`run_pipeline returned ${res.status}: ${await res.text()}`);
     }
-    pipeline = (await res.json()) as PipelineResponse;
+    pipeline = await pythonJson<PipelineResponse>(res, "run_pipeline");
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
     // Logged here, not only returned: the scheduled path has no screen to show it on

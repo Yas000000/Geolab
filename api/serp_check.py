@@ -5,8 +5,10 @@ import traceback
 
 import httpx
 from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from python_pipeline.heartbeat import json_with_heartbeat
 from python_pipeline.serp import ENGINES, QUERY, SerpResult
 from python_pipeline.parser import analyze, normalize_text
 from python_pipeline.brand_extractor import extract_brands
@@ -57,7 +59,12 @@ class SerpCheckRequest(BaseModel):
 
 
 @app.post("/api/serp_check")
-async def serp_check(payload: SerpCheckRequest) -> dict:
+async def serp_check(payload: SerpCheckRequest) -> StreamingResponse:
+    # A space every few seconds while it works, then the JSON (python_pipeline/heartbeat.py).
+    return json_with_heartbeat(lambda: _serp_check(payload))
+
+
+async def _serp_check(payload: SerpCheckRequest) -> dict:
     started = time.monotonic()
     engines = [e for e in (payload.engines or ENGINES) if e in QUERY]
     locations_by_id = {loc.id: loc.model_dump() for loc in (payload.locations or [])}

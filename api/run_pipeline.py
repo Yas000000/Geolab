@@ -3,8 +3,10 @@ import time
 import traceback
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from python_pipeline.heartbeat import json_with_heartbeat
 from python_pipeline.geo_prompt_engine import CATEGORY_LABELS, GeoPromptEngine
 from python_pipeline.platforms import PLATFORMS, PLATFORMS_LIVE, PlatformResult
 from python_pipeline.parser import analyze, normalize_text
@@ -143,7 +145,12 @@ def _build_manual_prompt_groups(prompts: list[PromptInput]) -> tuple[list, list]
 
 
 @app.post("/api/run_pipeline")
-async def run_pipeline(payload: RunPipelineRequest) -> dict:
+async def run_pipeline(payload: RunPipelineRequest) -> StreamingResponse:
+    # A space every few seconds while it works, then the JSON (python_pipeline/heartbeat.py).
+    return json_with_heartbeat(lambda: _run_pipeline(payload))
+
+
+async def _run_pipeline(payload: RunPipelineRequest) -> dict:
     started = time.monotonic()
     platform_registry = PLATFORMS_LIVE if payload.live_search else PLATFORMS
     platforms_requested = payload.platforms or (DEFAULT_PLATFORMS_LIVE if payload.live_search else DEFAULT_PLATFORMS)
