@@ -174,10 +174,10 @@ export interface MonthlyReportData {
   competitors: CompetitorRow[];
   // What the other brands in the Competitors section are compared with when it isn't `compare`:
   // an imported benchmark with figures for the client only (Scottsdale Mint's, Peerless VR's and
-  // Vision Care Direct's ISAs) leaves them nothing, so they use the first crawl, when it came before
-  // the report period. The client's own row keeps the benchmark, as does every other section
-  // (user, 2026-12-16). Absent: every row compares with `compare`.
-  otherBrandsCompare?: { phrase: string; date: string } | null;
+  // Vision Care Direct's ISAs) leaves them nothing, so they use the first crawl, even one inside the
+  // period, unless it's the period's only search. The client's own row keeps the benchmark, as does
+  // every other section (user, 2026-12-16). Absent: every row compares with `compare`.
+  otherBrandsCompare?: { phrase: string; date: string; inPeriod?: boolean } | null; // inPeriod: the first crawl is also one of the period's searches
   citations: CitationSection | null;
   // AI platform traffic (Google Analytics), always the whole site. New reports have none: the user
   // took the traffic section out of reports (2026-12-02). Reports saved before then keep theirs and
@@ -813,15 +813,19 @@ export async function buildMonthlyReportData(
 
   // An imported benchmark with figures for no brand but the client's: the other brands in the
   // Competitors section compare with the first crawl instead (MonthlyReportData.otherBrandsCompare),
-  // only when it came before the period: a first crawl inside it would compare the period partly
-  // with itself, so those brands keep no change (n/a).
-  let othersThen: { checks: Check[]; info: { phrase: string; date: string } } | null = null;
+  // also when it falls inside the period (the user wanted the changes there too, 2026-12-16; the
+  // note says the first crawl is part of the period). Not when the period has no other search: it
+  // would be compared with itself, every change 0, so those brands keep no change (n/a).
+  let othersThen: { checks: Check[]; info: NonNullable<MonthlyReportData["otherBrandsCompare"]> } | null = null;
   if (benchmark && ![...benchmark.matches.values()].some((id) => id !== ownBrand?.key)) {
     const first = await firstCrawlRuns(clientId);
     const days = first.map((r) => isoDay(r.startedAt));
-    if (first.length && days.every((day) => day < period.start)) {
+    const firstStarts = new Set(first.map((r) => r.startedAt.getTime()));
+    const otherSearches = curRuns.some((r) => !firstStarts.has(r.startedAt.getTime()) && r.rawResponses.length > 0);
+    if (first.length && otherSearches) {
       const checks = onlyLocation(await loadRuns(clientId, { id: { in: first.map((r) => r.id) } }), locationKey).flatMap((r) => r.rawResponses);
-      if (checks.length) othersThen = { checks, info: { phrase: `the first crawl (${daysLabel(days)})`, date: daysLabel(days) } };
+      const inPeriod = days.some((day) => day >= period.start && day <= period.end);
+      if (checks.length) othersThen = { checks, info: { phrase: `the first crawl (${daysLabel(days)})`, date: daysLabel(days), ...(inPeriod ? { inPeriod } : {}) } };
     }
   }
 
@@ -1027,7 +1031,7 @@ export async function writeTakeaways(d: MonthlyReportData): Promise<ReportTakeaw
   const competitorsNote = !isBenchmark
     ? "A comparison share of 0 means the brand was not mentioned at all in the comparison."
     : others
-      ? `${brand}'s comparison figures are from ${c.phrase}. The benchmark has no figures for any other brand, so every other brand's comparison figures are from ${others.phrase}, a different and much later starting point: a comparison share of 0 there means the brand was not mentioned at all in it. Never compare the size of ${brand}'s change with another brand's, and never call any change the largest or biggest.`
+      ? `${brand}'s comparison figures are from ${c.phrase}. The benchmark has no figures for any other brand, so every other brand's comparison figures are from ${others.phrase}, a different and much later starting point${others?.inPeriod ? ` that is itself one of the searches in ${d.period.label}` : ""}: a comparison share of 0 there means the brand was not mentioned at all in it. Never compare the size of ${brand}'s change with another brand's, and never call any change the largest or biggest.`
       : !othersCompared
         ? `Only ${brand} has comparison figures: the benchmark has none for any other brand, so their null comparison means not measured, not 0%. Never describe another brand's change, and never call ${brand}'s change the largest or biggest of any brand.`
         : "The benchmark listed only its top competitors, so a null comparison means the brand was not in that list, not that it had 0%. Never describe such a brand as rising from a specific earlier figure.";

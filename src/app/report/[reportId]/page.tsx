@@ -300,7 +300,7 @@ function answerSections({
   const competitorsNote = !isBenchmark || !competitorsCompared
     ? ""
     : otherBrands
-      ? ` ${brand}'s changes are from its own figures in the ${c.source} benchmark${noSov ? `, which have no Share of Voice for ${brand}` : ""}. That benchmark has no figures for other brands, so theirs are from ${otherBrands.phrase}.`
+      ? ` ${brand}'s changes are from its own figures in the ${c.source} benchmark${noSov ? `, which have no Share of Voice for ${brand}` : ""}. That benchmark has no figures for other brands, so theirs are from ${otherBrands.phrase}${otherBrands.inPeriod ? ", which is also part of this period" : ""}.`
       : !d.competitors.some((x) => !x.isClient && x.previous)
         ? ` Changes are from the ${c.source} benchmark. It has figures for ${brand} only${noSov ? " (no Share of Voice)" : ""}, so other brands have none (n/a).`
         : ` Changes are from the ${c.source} benchmark: ${brand}'s from its own figures there${noSov ? ` (which have no Share of Voice for ${brand})` : ""}, and other brands' from its top ${listedOthers} competitors, so brands outside that list have none (n/a).`;
