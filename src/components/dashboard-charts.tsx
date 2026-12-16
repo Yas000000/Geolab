@@ -414,9 +414,15 @@ export function PlatformBars({ platforms }: { platforms: { platform: string; lab
   const keys: MetricKey[] = ["visibility", "top3", "citing"];
   const H = 150;
   const top = niceTop(Math.max(...platforms.flatMap((p) => keys.map((k) => p[k]))));
+  // One column per platform, shared by the bars and the names under them, so six platforms fit
+  // the card at any width (2026-12-16: with AI Overview and Copilot the fixed-width bars ran past
+  // its right edge). Bars take what the column leaves, 16px at most. The names show once the card
+  // has room for them; below that the logos and figures stay and the name is in the bar's hover
+  // box (and for screen readers).
+  const columns = { gridTemplateColumns: `repeat(${platforms.length}, minmax(0, 1fr))` };
   return (
-    <div>
-      <div className="relative ml-8 flex items-end justify-around gap-3" style={{ height: H + 4 }}>
+    <div className="@container">
+      <div className="relative ml-8 grid items-end gap-x-1.5" style={{ height: H + 4, ...columns }}>
         {niceTicks(top).map((t) => (
           <div key={t} aria-hidden="true" className="absolute inset-x-0 border-t border-zinc-100 dark:border-zinc-900" style={{ bottom: (t / top) * H }}>
             <span className="absolute -left-8 -translate-y-1/2 text-[10px] tabular-nums text-zinc-400 dark:text-zinc-600">{t}%</span>
@@ -425,14 +431,14 @@ export function PlatformBars({ platforms }: { platforms: { platform: string; lab
         {platforms.map((p) => (
           <div
             key={p.platform}
-            className="relative z-[1] flex h-full flex-1 items-end justify-center gap-[2px]"
+            className="relative z-[1] flex h-full min-w-0 items-end justify-center gap-[2px]"
             onMouseEnter={() => setHover(p.platform)}
             onMouseLeave={() => setHover(null)}
           >
             {keys.map((k) => (
               <div
                 key={k}
-                className={`grow-bar w-3 rounded-t-[4px] sm:w-4 ${METRIC[k].bg} ${hover && hover !== p.platform ? "opacity-40" : ""}`}
+                className={`grow-bar min-w-0 max-w-4 flex-1 rounded-t-[4px] ${METRIC[k].bg} ${hover && hover !== p.platform ? "opacity-40" : ""}`}
                 style={{ height: `${Math.max(1, (p[k] / top) * H)}px` }}
               />
             ))}
@@ -453,13 +459,25 @@ export function PlatformBars({ platforms }: { platforms: { platform: string; lab
           </div>
         ))}
       </div>
-      <div className="mt-2 ml-8 flex justify-around gap-3 border-t border-zinc-200 pt-2 dark:border-zinc-800">
+      {/* Row by row (logos, names, figures), so a name on two lines doesn't push its figure down. */}
+      <div
+        className="relative mt-2 ml-8 grid gap-x-1.5 gap-y-0.5 border-t border-zinc-200 pt-2 text-center text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-400"
+        style={columns}
+      >
         {platforms.map((p) => (
-          <div key={p.platform} className="flex flex-1 flex-col items-center gap-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+          <div key={`logo-${p.platform}`} className="flex justify-center">
             <PlatformLogo platform={p.platform} className="h-4 w-4 text-zinc-700 dark:text-zinc-300" />
-            <span>{p.label}</span>
-            <span className="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">{pct(p.visibility, 0)}</span>
           </div>
+        ))}
+        {platforms.map((p) => (
+          <span key={`name-${p.platform}`} className="sr-only min-w-0 leading-tight @min-[22rem]:not-sr-only">
+            {p.label}
+          </span>
+        ))}
+        {platforms.map((p) => (
+          <span key={`pct-${p.platform}`} className="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+            {pct(p.visibility, 0)}
+          </span>
         ))}
       </div>
       <Legend items={keys.map((k) => ({ label: METRIC[k].label, className: METRIC[k].bg }))} />
