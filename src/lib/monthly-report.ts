@@ -172,6 +172,12 @@ export interface MonthlyReportData {
     thenByEngine?: boolean;
   };
   competitors: CompetitorRow[];
+  // What the other brands in the Competitors section are compared with when it isn't `compare`:
+  // an imported benchmark with figures for the client only (Scottsdale Mint's, Peerless VR's and
+  // Vision Care Direct's ISAs) leaves them nothing, so they use the first crawl, when it came before
+  // the report period. The client's own row keeps the benchmark, as does every other section
+  // (user, 2026-12-16). Absent: every row compares with `compare`.
+  otherBrandsCompare?: { phrase: string; date: string } | null;
   citations: CitationSection | null;
   // AI platform traffic (Google Analytics), always the whole site. New reports have none: the user
   // took the traffic section out of reports (2026-12-02). Reports saved before then keep theirs and
@@ -474,6 +480,7 @@ function competitorRows(
   previous: Check[] | null,
   benchmark: BenchmarkForRows | null,
   ownBrand: { key: string; name: string } | null,
+  othersPrevious: Check[] | null = null, // the other brands' comparison when the benchmark has none for them (MonthlyReportData.otherBrandsCompare)
 ): CompetitorRow[] {
   const cur = competitorStats(current, ownBrand);
   const rankOf = new Map(cur.map((s, i) => [s.key, i + 1]));
@@ -483,6 +490,7 @@ function competitorRows(
     sharePct: s.sharePct,
   });
   const prev = previous && previous.length ? new Map(competitorStats(previous, ownBrand).map((s) => [s.key, s])) : null;
+  const othersPrev = othersPrevious && othersPrevious.length ? new Map(competitorStats(othersPrevious, ownBrand).map((s) => [s.key, s])) : null;
   // Benchmark rows by the brand they matched (the first, i.e. largest share, wins if two match one brand).
   const fromBenchmark = new Map<string, BenchmarkCompetitorRow>();
   for (const b of benchmark?.list ?? []) {
@@ -505,6 +513,9 @@ function competitorRows(
       else if (s.isClientBrand && benchmark?.client) previousFigures = benchmark.client;
       else if (prev) {
         const p = prev.get(key);
+        previousFigures = p ? figures(p) : { position: null, visibilityPct: 0, sharePct: 0 };
+      } else if (othersPrev && !s.isClientBrand) {
+        const p = othersPrev.get(key);
         previousFigures = p ? figures(p) : { position: null, visibilityPct: 0, sharePct: 0 };
       }
       return {
@@ -800,6 +811,20 @@ export async function buildMonthlyReportData(
       : null;
   const charts = await reportCharts(clientId, period, locationKey, curChecks, ownBrand, client.name, startPoint);
 
+  // An imported benchmark with figures for no brand but the client's: the other brands in the
+  // Competitors section compare with the first crawl instead (MonthlyReportData.otherBrandsCompare),
+  // only when it came before the period: a first crawl inside it would compare the period partly
+  // with itself, so those brands keep no change (n/a).
+  let othersThen: { checks: Check[]; info: { phrase: string; date: string } } | null = null;
+  if (benchmark && ![...benchmark.matches.values()].some((id) => id !== ownBrand?.key)) {
+    const first = await firstCrawlRuns(clientId);
+    const days = first.map((r) => isoDay(r.startedAt));
+    if (first.length && days.every((day) => day < period.start)) {
+      const checks = onlyLocation(await loadRuns(clientId, { id: { in: first.map((r) => r.id) } }), locationKey).flatMap((r) => r.rawResponses);
+      if (checks.length) othersThen = { checks, info: { phrase: `the first crawl (${daysLabel(days)})`, date: daysLabel(days) } };
+    }
+  }
+
   return zeroFillBenchmark({
     period,
     compare: compare.info,
@@ -830,7 +855,9 @@ export async function buildMonthlyReportData(
       fromRuns ? prevChecks : null,
       benchmark,
       client.brands[0] ? { key: client.brands[0].id, name: client.brands[0].name } : null,
+      othersThen?.checks ?? null,
     ),
+    ...(othersThen ? { otherBrandsCompare: othersThen.info } : {}),
     citations: citationSection(curRuns, compare.runs, siteDomain(client.domain)),
     traffic: null, // no traffic section in reports any more (see MonthlyReportData.traffic)
     crawl: crawl
@@ -993,6 +1020,32 @@ export async function writeTakeaways(d: MonthlyReportData): Promise<ReportTakeaw
   const hasPrev = !!d.scorecard.previous;
   const platformsCompared = d.platforms.some((p) => p.previous);
   const competitorsCompared = d.competitors.some((x) => x.previous);
+  // Against a benchmark with figures for the client only: the other brands compare with the first
+  // crawl (two different starts), or with nothing.
+  const others = d.otherBrandsCompare ?? null;
+  const othersCompared = d.competitors.some((x) => !x.isClient && x.previous);
+  const competitorsNote = !isBenchmark
+    ? "A comparison share of 0 means the brand was not mentioned at all in the comparison."
+    : others
+      ? `${brand}'s comparison figures are from ${c.phrase}. The benchmark has no figures for any other brand, so every other brand's comparison figures are from ${others.phrase}, a different and much later starting point: a comparison share of 0 there means the brand was not mentioned at all in it. Never compare the size of ${brand}'s change with another brand's, and never call any change the largest or biggest.`
+      : !othersCompared
+        ? `Only ${brand} has comparison figures: the benchmark has none for any other brand, so their null comparison means not measured, not 0%. Never describe another brand's change, and never call ${brand}'s change the largest or biggest of any brand.`
+        : "The benchmark listed only its top competitors, so a null comparison means the brand was not in that list, not that it had 0%. Never describe such a brand as rising from a specific earlier figure.";
+  const competitorsAsk = !isBenchmark || (others == null && othersCompared)
+    ? `referencing ${brand}'s rank and share relative to whichever competitor moved the most`
+    : others
+      ? `referencing ${brand}'s rank and share relative to the leading brands now, its change since the benchmark, and separately the competitor that moved the most since ${others.phrase}`
+      : `referencing ${brand}'s rank and share relative to the leading brands now and its own change since the benchmark`;
+  // The competitor whose visibility moved the most, worked out here: left to the AI it named the
+  // wrong one (2026-12-16: SD Bullion's -3.8 pts over Golden State Mint's -7.3, Blackbaud's -20.3
+  // over VolunteerHub's -25.7).
+  const mover = d.competitors
+    .filter((x) => !x.isClient && x.current?.visibilityPct != null && x.previous?.visibilityPct != null)
+    .map((x) => ({ brand: x.name, then: x.previous!.visibilityPct!, now: x.current!.visibilityPct! }))
+    .sort((a, b) => Math.abs(b.now - b.then) - Math.abs(a.now - a.then))[0];
+  const moverNote = mover
+    ? `\nThe competitor whose visibility moved the most${others ? ` since ${others.phrase}` : ""}: ${mover.brand}, ${r1(mover.then)}% then and ${r1(mover.now)}% now. When naming the competitor that moved the most, name this one with these figures and no other.`
+    : "";
   const figuresForPrompt = (f: CompetitorFigures | null) =>
     f && { position: r1(f.position), visibility_pct: r1(f.visibilityPct), share_of_voice_pct: r1(f.sharePct) };
   const metrics = (m: CompareScore | null) =>
@@ -1040,7 +1093,7 @@ export async function writeTakeaways(d: MonthlyReportData): Promise<ReportTakeaw
       competitorsCompared
         ? `${STYLE}\n\nSection: Competitors\nBrand: ${brand}\nPeriod: ${period}${what}\nEach brand's rank (by mentions in ${d.period.label}), then its average list position (lower is better), visibility % (share of AI answers mentioning it) and Share of Voice % (share of all brand mentions), in the comparison then in ${d.period.label}: ${JSON.stringify(
             d.competitors.map((x) => ({ rank: x.rank, brand: x.name, is_client: x.isClient, comparison: figuresForPrompt(x.previous), current: figuresForPrompt(x.current) })),
-          )}\n${isBenchmark ? "The benchmark listed only its top competitors, so a null comparison means the brand was not in that list, not that it had 0%. Never describe such a brand as rising from a specific earlier figure." : "A comparison share of 0 means the brand was not mentioned at all in the comparison."}\n\nWrite the Key Takeaway sentence now, referencing ${brand}'s rank and share relative to whichever competitor moved the most.`
+          )}\n${competitorsNote}${moverNote}\n\nWrite the Key Takeaway sentence now, ${competitorsAsk}.`
         : `${STYLE}\n\nSection: Competitors\nBrand: ${brand}\nPeriod: ${d.period.label}${none("competitor comparison")}\nEach brand's rank (by mentions), average list position (lower is better), visibility % and Share of Voice % in ${d.period.label}: ${JSON.stringify(
             d.competitors.map((x) => ({ rank: x.rank, brand: x.name, is_client: x.isClient, ...figuresForPrompt(x.current) })),
           )}\n\nWrite the Key Takeaway sentence now, referencing ${brand}'s rank and share relative to the leading brands.`,

@@ -290,6 +290,20 @@ function answerSections({
   // Benchmark rows measured on another day: "those for 9 prompts are from Jun 1, 2026", "Claude's are from Oct 19, 2026".
   const measuredLater = c.dateNotes ?? [];
   const competitorsCompared = d.competitors.some((x) => x.previous);
+  // Against an imported benchmark: the client's row compares with its own figures there, the other
+  // brands with its competitor table, or, when it has none for them, with the first crawl
+  // (d.otherBrandsCompare, when that came before the period) or nothing (n/a).
+  const otherBrands = d.otherBrandsCompare ?? null;
+  const clientRow = d.competitors.find((x) => x.isClient);
+  const noSov = clientRow?.previous && clientRow.previous.sharePct == null;
+  const listedOthers = (c.competitors ?? []).filter((x) => x.shownAs !== clientRow?.name).length;
+  const competitorsNote = !isBenchmark || !competitorsCompared
+    ? ""
+    : otherBrands
+      ? ` ${brand}'s changes are from its own figures in the ${c.source} benchmark${noSov ? `, which have no Share of Voice for ${brand}` : ""}. That benchmark has no figures for other brands, so theirs are from ${otherBrands.phrase}.`
+      : !d.competitors.some((x) => !x.isClient && x.previous)
+        ? ` Changes are from the ${c.source} benchmark. It has figures for ${brand} only${noSov ? " (no Share of Voice)" : ""}, so other brands have none (n/a).`
+        : ` Changes are from the ${c.source} benchmark: ${brand}'s from its own figures there${noSov ? ` (which have no Share of Voice for ${brand})` : ""}, and other brands' from its top ${listedOthers} competitors, so brands outside that list have none (n/a).`;
   // Answers citing the site in the comparison: an imported benchmark's own figure when it has
   // one (MacuMira's, from its keyword.com export), else it counts as 0 there.
   const citingThen =
@@ -547,7 +561,9 @@ function answerSections({
           <SectionHeader
             n={++counter.n}
             title={titled("Competitors")}
-            sub={`The most mentioned brands in AI answers in ${P}${competitorsCompared ? `, compared with ${c.phrase}` : ""}.`}
+            sub={`The most mentioned brands in AI answers in ${P}${
+              competitorsCompared ? `, compared with ${c.phrase}${otherBrands ? ` for ${brand} and ${otherBrands.phrase} for the other brands` : ""}` : ""
+            }.`}
           />
           {/* Share of voice sits under the trend chart; here only when there's no chart (it would push the table onto a second page) */}
           {d.charts && !d.charts.trend && d.charts.sov.length > 0 && (
@@ -609,9 +625,7 @@ function answerSections({
             Rank is by mentions in {P}. Position is the brand&apos;s average place in the answers that list it (lower is
             better). Visibility is the share of AI answers that mention the brand. Share of Voice is the brand&apos;s share
             of all brand mentions.
-            {isBenchmark && competitorsCompared
-              ? ` Changes are from the ${c.source} benchmark: ${brand}'s from its own figures there (which have no Share of Voice for ${brand}), and other brands' from its top ${c.competitors?.length ?? 0} competitors, so brands outside that list have none (n/a).`
-              : ""}
+            {competitorsNote}
           </p>
           <Takeaway text={t.competitors} />
           {/* The benchmark's own competitor list (and how its websites matched tracked brands) is
