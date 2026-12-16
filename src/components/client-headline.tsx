@@ -3,6 +3,7 @@ import { clientHeadline, type HeadlineGroup, type HeadlineMetric, type HeadlineM
 import { TileIcon, withIcon } from "@/components/ui-icons";
 import { CountUp } from "@/components/count-up";
 import { Tip } from "@/components/tip";
+import { PLATFORM_LABEL } from "@/lib/geo-platform-map";
 
 // "Where you stand": the headline strip at the top of every client tab (src/lib/client-headline.ts
 // has the figures and their rules). One location (or a client without locations): a sentence
@@ -30,15 +31,18 @@ const value = (key: HeadlineMetricKey, v: number | null) => (v == null ? "—" :
 /** "A", "A and B", "A, B and C" (no Oxford comma). */
 const andList = (xs: string[]) => xs.reduce((acc, x, i) => (i === 0 ? x : `${acc}${i === xs.length - 1 ? " and " : ", "}${x}`), "");
 
-/** The sentence over the tiles: where the client ranks among the brands the answers name. */
-function standingSentence(g: HeadlineGroup, short = false): React.ReactNode {
-  const where = g.label ? `in ${g.label}` : "in AI answers";
+/**
+ * The sentence over the tiles: where the client ranks among the brands the answers name
+ * (`platform`: the picked platform's label, its answers only).
+ */
+function standingSentence(g: HeadlineGroup, short = false, platform: string | null = null): React.ReactNode {
+  const where = g.label ? `in ${g.label}` : platform ? `in ${platform} answers` : "in AI answers";
   const { rank, above, below, top } = g.standing;
   const strong = (s: string) => <RankBadge text={s} top={rank != null && rank <= 3} small={short} />;
   if (rank == null) {
     return (
       <>
-        AI tools didn&apos;t name you {!short && g.label ? `in ${g.label} ` : ""}in this Live Search.
+        {platform ?? "AI tools"} didn&apos;t name you {!short && g.label ? `in ${g.label} ` : ""}in this Live Search.
         {top.length > 0 && ` ${andList(top)} ${top.length === 1 ? "is" : "are"} named most.`}
       </>
     );
@@ -99,7 +103,19 @@ function Change({ metric, label, missing }: { metric: { key: HeadlineMetricKey; 
   );
 }
 
-function MetricCell({ clientId, g, metricKey, size }: { clientId: string; g: HeadlineGroup; metricKey: HeadlineMetricKey; size: "tile" | "row" }) {
+function MetricCell({
+  clientId,
+  g,
+  metricKey,
+  size,
+  platform,
+}: {
+  clientId: string;
+  g: HeadlineGroup;
+  metricKey: HeadlineMetricKey;
+  size: "tile" | "row";
+  platform: string;
+}) {
   const m = g.metrics[metricKey];
   const metric = { key: metricKey, m };
   return (
@@ -112,7 +128,7 @@ function MetricCell({ clientId, g, metricKey, size }: { clientId: string; g: Hea
         {m.now == null ? (
           value(metricKey, m.now)
         ) : (
-          <CountUp value={m.now} suffix={metricKey === "position" ? "" : "%"} onceKey={`${clientId}:${g.key}:${metricKey}`} />
+          <CountUp value={m.now} suffix={metricKey === "position" ? "" : "%"} onceKey={`${clientId}:${g.key}:${platform}:${metricKey}`} />
         )}
       </div>
       <div className={size === "tile" ? "mt-2.5" : "mt-1.5"}>
@@ -122,7 +138,7 @@ function MetricCell({ clientId, g, metricKey, size }: { clientId: string; g: Hea
   );
 }
 
-function About({ located, startFromBenchmark }: { located: boolean; startFromBenchmark: boolean }) {
+function About({ located, startFromBenchmark, platform }: { located: boolean; startFromBenchmark: boolean; platform: string | null }) {
   return (
     <details className="group text-xs text-zinc-500 dark:text-zinc-400">
       <summary className="cursor-pointer list-none select-none hover:text-zinc-800 dark:hover:text-zinc-200 [&::-webkit-details-marker]:hidden">
@@ -152,14 +168,26 @@ function About({ located, startFromBenchmark }: { located: boolean; startFromBen
           {startFromBenchmark && " A first report that didn't measure citing counts as 0."}
           {located && startFromBenchmark && " The same first report is the start for every location."}
         </p>
+        {platform && (
+          <p>
+            With {platform} picked, every figure counts {platform}&apos;s answers only.
+            {startFromBenchmark &&
+              ` Changes compare with ${platform}'s own figures in your first report: visibility, top 3 and average position when it measured ${platform}. Share of voice and citing were measured for all platforms together there, so they show no change.`}
+          </p>
+        )}
         <p>The rank compares every brand the answers name, by how often each one is named.</p>
       </div>
     </details>
   );
 }
 
-export async function ClientHeadline({ clientId, location }: { clientId: string; location: string }) {
-  const groups = await clientHeadline(clientId, location);
+/**
+ * `platform`: the platform picked above the box (the `model` URL param on GEO Rankings and
+ * Citations, 2026-12-15): its answers only. Left out or empty: every platform.
+ */
+export async function ClientHeadline({ clientId, location, platform = "" }: { clientId: string; location: string; platform?: string }) {
+  const groups = await clientHeadline(clientId, location, platform || undefined);
+  const platformLabel = platform ? (PLATFORM_LABEL[platform] ?? null) : null;
   if (!groups.length) return null;
   const single = groups.length === 1;
   const sameDay = groups.every((g) => day(g.date, true) === day(groups[0].date, true));
@@ -175,13 +203,17 @@ export async function ClientHeadline({ clientId, location }: { clientId: string;
         </h2>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
           {sameDay ? `Latest Live Search, ${day(groups[0].date, true)}` : "Latest Live Search in each location"}
-          {single && ` · ${groups[0].answers} answers`}
+          {single
+            ? ` · ${groups[0].answers} ${platformLabel ? `${platformLabel} ` : ""}answers`
+            : platformLabel
+              ? ` · ${platformLabel} only`
+              : ""}
         </p>
       </div>
 
       {single ? (
         <div>
-          <p className="px-5 pt-4 text-lg leading-snug text-zinc-800 dark:text-zinc-200">{standingSentence(groups[0])}</p>
+          <p className="px-5 pt-4 text-lg leading-snug text-zinc-800 dark:text-zinc-200">{standingSentence(groups[0], false, platformLabel)}</p>
           <div className="grid grid-cols-2 gap-y-2 px-1 pb-3 pt-2 sm:grid-cols-3 lg:grid-cols-5 lg:divide-x lg:divide-zinc-100 dark:lg:divide-zinc-900">
             {METRICS.map((m) => (
               <div key={m.key} className="min-w-0 px-4 py-3">
@@ -189,7 +221,7 @@ export async function ClientHeadline({ clientId, location }: { clientId: string;
                   <TileIcon icon={m.icon} />
                   {m.label}
                 </div>
-                <MetricCell clientId={clientId} g={groups[0]} metricKey={m.key} size="tile" />
+                <MetricCell clientId={clientId} g={groups[0]} metricKey={m.key} size="tile" platform={platform} />
               </div>
             ))}
           </div>
@@ -215,12 +247,12 @@ export async function ClientHeadline({ clientId, location }: { clientId: string;
                 <tr key={g.key} className="align-top">
                   <td className="sticky left-0 z-[1] min-w-[11rem] bg-white px-5 py-3.5 sm:min-w-[13rem] dark:bg-zinc-950">
                     <div className="text-base font-semibold text-zinc-900 dark:text-zinc-100">{g.label}</div>
-                    <div className="mt-1 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">{standingSentence(g, true)}</div>
+                    <div className="mt-1 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">{standingSentence(g, true, platformLabel)}</div>
                     {!sameDay && <div className="mt-0.5 text-xs text-zinc-400 dark:text-zinc-500">Live Search of {day(g.date, true)}</div>}
                   </td>
                   {METRICS.map((m) => (
                     <td key={m.key} className="whitespace-nowrap px-3 py-3.5">
-                      <MetricCell clientId={clientId} g={g} metricKey={m.key} size="row" />
+                      <MetricCell clientId={clientId} g={g} metricKey={m.key} size="row" platform={platform} />
                     </td>
                   ))}
                 </tr>
@@ -231,7 +263,7 @@ export async function ClientHeadline({ clientId, location }: { clientId: string;
       )}
 
       <div className="border-t border-zinc-100 bg-zinc-50/60 px-5 py-2.5 dark:border-zinc-900 dark:bg-transparent">
-        <About located={located} startFromBenchmark={startFromBenchmark} />
+        <About located={located} startFromBenchmark={startFromBenchmark} platform={platformLabel} />
       </div>
     </section>
   );

@@ -962,7 +962,8 @@ export default async function ClientRankingsPage({
       </div>
     </header>
   );
-  const headline = <ClientHeadline clientId={id} location={locationParam} />;
+  // The box follows the platform picked above it; All (no `model` in the address) on load.
+  const headline = <ClientHeadline clientId={id} location={locationParam} platform={platformFilter} />;
   // Tick prompts to delete them for good: the team only (the user's request, 2026-12-14).
   const deletable = (tables: ReactNode) =>
     viewer.role === "TEAM" ? (

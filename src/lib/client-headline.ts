@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { isLiveSearchModel, siteDomain, summarizeCitations } from "@/lib/citations";
 import { benchmarkPromptFigures, scoreMetrics } from "@/lib/monthly-report";
 import { competitorStats, nameKeys } from "@/lib/competitor-table";
+import { Platform } from "@/generated/prisma/client";
 
 // The headline strip at the top of every client tab ("Where you stand", the user's request,
 // 2026-12-07, item 1 of the GUI plan in Documents\GEO Portal GUI Research): five figures
@@ -18,6 +19,13 @@ import { competitorStats, nameKeys } from "@/lib/competitor-table";
 // as on the Performance page; a benchmark that didn't measure citing counts as 0 there (the
 // user's call, 2026-12-07). Locations are never blended (the user's rule, 2026-11-18): one
 // group per location, the same benchmark starting each.
+// With a platform picked above the box (GEO Rankings and Citations, the user's request,
+// 2026-12-15): every figure counts that platform's answers only, from the latest Live Search
+// that has them. Its start is the benchmark's own figures for that platform (each platform
+// against its own, the user's rule, 2026-11-18): visibility, top 3 and average position from
+// the benchmark's rows for it. Share of voice and citing were only measured for all platforms
+// together, and a platform the benchmark didn't cover (AI Overview and Copilot, or every
+// platform when it has one combined figure) has none: "Not measured at start".
 
 export type HeadlineMetricKey = "visibility" | "top3" | "position" | "sov" | "citing";
 
@@ -69,7 +77,9 @@ interface Figures {
  * Returns one group per location shown, in the client's location order; [] when the client
  * has no Live Search yet.
  */
-export async function clientHeadline(clientId: string, location: string): Promise<HeadlineGroup[]> {
+export async function clientHeadline(clientId: string, location: string, platformParam?: string): Promise<HeadlineGroup[]> {
+  // Only a real platform filters (a stray value in the address shows every platform).
+  const platform = platformParam && (Object.values(Platform) as string[]).includes(platformParam) ? (platformParam as Platform) : null;
   const [client, runs] = await Promise.all([
     prisma.client.findUnique({
       where: { id: clientId },
@@ -113,7 +123,7 @@ export async function clientHeadline(clientId: string, location: string): Promis
   const located = client.locations.length > 0;
   const present = await prisma.rawResponse.groupBy({
     by: ["runId", "locationId"],
-    where: { runId: { in: live.map((r) => r.id) }, responseText: { not: "" } },
+    where: { runId: { in: live.map((r) => r.id) }, responseText: { not: "" }, ...(platform ? { platform } : {}) },
     _count: { _all: true },
   });
   const keyOf = (locationId: string | null) => (located ? (locationId ?? "none") : "");
@@ -138,7 +148,7 @@ export async function clientHeadline(clientId: string, location: string): Promis
   const runIds = [...new Set(plan.flatMap((p) => [p.latest.id, p.first?.id]).filter((x): x is string => !!x))];
   const locationFilter = located && location ? { locationId: location === "none" ? null : location } : {};
   const answers = await prisma.rawResponse.findMany({
-    where: { runId: { in: runIds }, responseText: { not: "" }, ...locationFilter },
+    where: { runId: { in: runIds }, responseText: { not: "" }, ...locationFilter, ...(platform ? { platform } : {}) },
     select: answerSelect,
   });
   // An answer that names the client's site in its text counts as citing it (the user's rule):
@@ -178,6 +188,19 @@ export async function clientHeadline(clientId: string, location: string): Promis
   // The benchmark's own figures (its share of voice: the client's row in its competitor list).
   const benchFigures = (): Figures | null => {
     if (!bench) return null;
+    if (platform) {
+      // That platform's rows, as the report's Visibility by AI Platform reads them: found = a position.
+      const rows = bench.prompts.filter((r) => r.platform === platform);
+      const ranks = rows.map((r) => r.position).filter((r): r is number => r != null);
+      const pct = (n: number) => (rows.length ? (n / rows.length) * 100 : NaN);
+      return {
+        visibility: pct(ranks.length),
+        top3: pct(ranks.filter((r) => r <= 3).length),
+        position: ranks.length ? ranks.reduce((a, r) => a + r, 0) / ranks.length : null,
+        sov: NaN,
+        citing: NaN,
+      };
+    }
     const keys = new Set(
       [client.name, ...client.brands.map((b) => b.name), ...client.otherNames, ...(ownDomain ? [ownDomain] : [])].flatMap(nameKeys),
     );

@@ -267,7 +267,7 @@ export default async function ClientCitationsPage({
           {selected.id ? ": answers searched as if from there." : ": answers searched with no location set."}
         </p>
       )}
-      <ClientHeadline clientId={id} location={locationParam} />
+      <ClientHeadline clientId={id} location={locationParam} platform={platformFilter} />
 
       {locations.length > 0 && !selected ? (
         <AllLocations
