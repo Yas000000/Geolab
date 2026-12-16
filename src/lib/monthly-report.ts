@@ -77,6 +77,9 @@ export interface CompetitorRow {
   current: CompetitorFigures | null; // null = not mentioned in the report period
   previous: CompetitorFigures | null; // null = nothing to compare (an imported benchmark lists only its top competitors)
   benchmarkName: string | null; // what an imported benchmark called it, e.g. "mcleanhospital.org"
+  // Set when `previous` is the first crawl's (MonthlyReportData.otherBrandsCompare) rather than the
+  // report's comparison: a brand the imported benchmark has no figures for.
+  previousFrom?: "firstCrawl";
 }
 
 export interface CitationSection {
@@ -172,11 +175,12 @@ export interface MonthlyReportData {
     thenByEngine?: boolean;
   };
   competitors: CompetitorRow[];
-  // What the other brands in the Competitors section are compared with when it isn't `compare`:
-  // an imported benchmark with figures for the client only (Scottsdale Mint's, Peerless VR's and
-  // Vision Care Direct's ISAs) leaves them nothing, so they use the first crawl, even one inside the
-  // period, unless it's the period's only search. The client's own row keeps the benchmark, as does
-  // every other section (user, 2026-12-16). Absent: every row compares with `compare`.
+  // What brands an imported benchmark has no figures for are compared with in the Competitors
+  // section (rows with previousFrom "firstCrawl"): the first crawl, even one inside the period,
+  // unless it's the period's only search. The client and the competitors the benchmark lists keep
+  // its figures, as does every other section. User, 2026-12-16: first for benchmarks with the
+  // client's figures only (Scottsdale Mint, Peerless VR, Vision Care Direct), then for every
+  // benchmark's unlisted brands (Yellowbrick's ISA lists 5). Absent: every row compares with `compare`.
   otherBrandsCompare?: { phrase: string; date: string; inPeriod?: boolean } | null; // inPeriod: the first crawl is also one of the period's searches
   citations: CitationSection | null;
   // AI platform traffic (Google Analytics), always the whole site. New reports have none: the user
@@ -225,11 +229,16 @@ export function normalizeReportData(raw: unknown): MonthlyReportData {
         }
       : x,
   );
+  // Saved before rows were marked (2026-12-16, Scottsdale Mint's): every other brand with a change
+  // had it from the first crawl.
+  const marked = d.otherBrandsCompare && !competitors.some((x) => x.previousFrom)
+    ? competitors.map((x) => (!x.isClient && x.previous ? { ...x, previousFrom: "firstCrawl" as const } : x))
+    : competitors;
   // Reports saved before new wins counted as rank gains too.
   const prompts = d.prompts.gainsIncludeNewWins
     ? d.prompts
     : { ...d.prompts, gainsIncludeNewWins: true, rankGains: [...d.prompts.newWins, ...d.prompts.rankGains].sort(byBestRank) };
-  const out = zeroFillBenchmark({ ...d, competitors, prompts });
+  const out = zeroFillBenchmark({ ...d, competitors: marked, prompts });
   return d.byLocation ? { ...out, byLocation: d.byLocation.map((l) => ({ ...l, data: normalizeReportData(l.data) })) } : out;
 }
 
@@ -509,6 +518,7 @@ function competitorRows(
       const s = byKey.get(key)!;
       const b = fromBenchmark.get(key);
       let previousFigures: CompetitorFigures | null = null;
+      let fromFirstCrawl = false;
       if (b) previousFigures = { position: b.position, visibilityPct: b.visibilityPct, sharePct: b.sharePct };
       else if (s.isClientBrand && benchmark?.client) previousFigures = benchmark.client;
       else if (prev) {
@@ -517,6 +527,7 @@ function competitorRows(
       } else if (othersPrev && !s.isClientBrand) {
         const p = othersPrev.get(key);
         previousFigures = p ? figures(p) : { position: null, visibilityPct: 0, sharePct: 0 };
+        fromFirstCrawl = true;
       }
       return {
         name: s.name,
@@ -525,6 +536,7 @@ function competitorRows(
         current: figures(s),
         previous: previousFigures,
         benchmarkName: b && nameKeys(b.name)[0] !== nameKeys(s.name)[0] ? b.name : null,
+        ...(fromFirstCrawl ? { previousFrom: "firstCrawl" as const } : {}),
       };
     })
     .sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9));
@@ -811,13 +823,13 @@ export async function buildMonthlyReportData(
       : null;
   const charts = await reportCharts(clientId, period, locationKey, curChecks, ownBrand, client.name, startPoint);
 
-  // An imported benchmark with figures for no brand but the client's: the other brands in the
-  // Competitors section compare with the first crawl instead (MonthlyReportData.otherBrandsCompare),
-  // also when it falls inside the period (the user wanted the changes there too, 2026-12-16; the
-  // note says the first crawl is part of the period). Not when the period has no other search: it
-  // would be compared with itself, every change 0, so those brands keep no change (n/a).
+  // Against an imported benchmark, brands it has no figures for compare with the first crawl in the
+  // Competitors section (MonthlyReportData.otherBrandsCompare), also when it falls inside the period
+  // (the user wanted the changes there too, 2026-12-16; the note says the first crawl is part of the
+  // period). Not when the period has no other search: it would be compared with itself, every
+  // change 0, so those brands keep no change (n/a).
   let othersThen: { checks: Check[]; info: NonNullable<MonthlyReportData["otherBrandsCompare"]> } | null = null;
-  if (benchmark && ![...benchmark.matches.values()].some((id) => id !== ownBrand?.key)) {
+  if (benchmark) {
     const first = await firstCrawlRuns(clientId);
     const days = first.map((r) => isoDay(r.startedAt));
     const firstStarts = new Set(first.map((r) => r.startedAt.getTime()));
@@ -828,6 +840,14 @@ export async function buildMonthlyReportData(
       if (checks.length) othersThen = { checks, info: { phrase: `the first crawl (${daysLabel(days)})`, date: daysLabel(days), ...(inPeriod ? { inPeriod } : {}) } };
     }
   }
+
+  const competitors = competitorRows(
+    curChecks,
+    fromRuns ? prevChecks : null,
+    benchmark,
+    client.brands[0] ? { key: client.brands[0].id, name: client.brands[0].name } : null,
+    othersThen?.checks ?? null,
+  );
 
   return zeroFillBenchmark({
     period,
@@ -854,14 +874,8 @@ export async function buildMonthlyReportData(
               : null,
         })),
     prompts: promptMoves(curChecks, fromRuns ? (prevChecks.length ? promptsThen(prevChecks) : null) : compare.prompts),
-    competitors: competitorRows(
-      curChecks,
-      fromRuns ? prevChecks : null,
-      benchmark,
-      client.brands[0] ? { key: client.brands[0].id, name: client.brands[0].name } : null,
-      othersThen?.checks ?? null,
-    ),
-    ...(othersThen ? { otherBrandsCompare: othersThen.info } : {}),
+    competitors,
+    ...(othersThen && competitors.some((x) => x.previousFrom) ? { otherBrandsCompare: othersThen.info } : {}),
     citations: citationSection(curRuns, compare.runs, siteDomain(client.domain)),
     traffic: null, // no traffic section in reports any more (see MonthlyReportData.traffic)
     crawl: crawl
@@ -1028,10 +1042,16 @@ export async function writeTakeaways(d: MonthlyReportData): Promise<ReportTakeaw
   // crawl (two different starts), or with nothing.
   const others = d.otherBrandsCompare ?? null;
   const othersCompared = d.competitors.some((x) => !x.isClient && x.previous);
+  const listed = d.competitors.filter((x) => !x.isClient && x.previous && !x.previousFrom).map((x) => x.name);
+  const fromFirst = others
+    ? `${others.phrase}, a different and later starting point${others.inPeriod ? ` that is itself one of the searches in ${d.period.label}` : ""}: a comparison share of 0 there means the brand was not mentioned at all in it. Never compare the size of changes measured from different starting points, and never call any change the largest or biggest.`
+    : "";
   const competitorsNote = !isBenchmark
     ? "A comparison share of 0 means the brand was not mentioned at all in the comparison."
+    : others && listed.length
+      ? `${brand}'s comparison figures are from ${c.phrase}, as are those of the competitors the benchmark lists (${listed.join(", ")}). The benchmark has no figures for any other brand, so every other brand's comparison figures are from ${fromFirst}`
     : others
-      ? `${brand}'s comparison figures are from ${c.phrase}. The benchmark has no figures for any other brand, so every other brand's comparison figures are from ${others.phrase}, a different and much later starting point${others?.inPeriod ? ` that is itself one of the searches in ${d.period.label}` : ""}: a comparison share of 0 there means the brand was not mentioned at all in it. Never compare the size of ${brand}'s change with another brand's, and never call any change the largest or biggest.`
+      ? `${brand}'s comparison figures are from ${c.phrase}. The benchmark has no figures for any other brand, so every other brand's comparison figures are from ${fromFirst}`
       : !othersCompared
         ? `Only ${brand} has comparison figures: the benchmark has none for any other brand, so their null comparison means not measured, not 0%. Never describe another brand's change, and never call ${brand}'s change the largest or biggest of any brand.`
         : "The benchmark listed only its top competitors, so a null comparison means the brand was not in that list, not that it had 0%. Never describe such a brand as rising from a specific earlier figure.";
@@ -1043,8 +1063,10 @@ export async function writeTakeaways(d: MonthlyReportData): Promise<ReportTakeaw
   // The competitor whose visibility moved the most, worked out here: left to the AI it named the
   // wrong one (2026-12-16: SD Bullion's -3.8 pts over Golden State Mint's -7.3, Blackbaud's -20.3
   // over VolunteerHub's -25.7).
+  // With two starts (an imported benchmark's listed brands, the first crawl's for the rest), the
+  // first crawl's brands only.
   const mover = d.competitors
-    .filter((x) => !x.isClient && x.current?.visibilityPct != null && x.previous?.visibilityPct != null)
+    .filter((x) => !x.isClient && (!others || x.previousFrom) && x.current?.visibilityPct != null && x.previous?.visibilityPct != null)
     .map((x) => ({ brand: x.name, then: x.previous!.visibilityPct!, now: x.current!.visibilityPct! }))
     .sort((a, b) => Math.abs(b.now - b.then) - Math.abs(a.now - a.then))[0];
   const moverNote = mover

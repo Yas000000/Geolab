@@ -192,6 +192,10 @@ const th = "px-3 py-2 text-left text-[10px] font-bold tracking-wider text-zinc-5
 const thR = `${th} text-right`;
 const td = "px-3 py-1.5 text-[12px]";
 const tdR = `${td} text-right tabular-nums`;
+// Prompt Movement's platform columns: six of them since AI Overview and Copilot (2026-12-15), so
+// tighter than th/td, leaving the prompt column room to read.
+const thEngine = "px-1.5 py-2 text-center text-[10px] font-bold tracking-wide text-zinc-500 uppercase";
+const tdEngine = "px-1.5 py-1.5 text-center text-[12px] tabular-nums";
 
 function Table({ children }: { children: React.ReactNode }) {
   return (
@@ -291,14 +295,18 @@ function answerSections({
   const measuredLater = c.dateNotes ?? [];
   const competitorsCompared = d.competitors.some((x) => x.previous);
   // Against an imported benchmark: the client's row compares with its own figures there, the other
-  // brands with its competitor table, or, when it has none for them, with the first crawl
-  // (d.otherBrandsCompare, when that came before the period) or nothing (n/a).
+  // brands with its competitor table, or, for brands it has no figures for, with the first crawl
+  // (d.otherBrandsCompare, rows marked previousFrom) or nothing (n/a: the period's only search is
+  // the first crawl).
   const otherBrands = d.otherBrandsCompare ?? null;
   const clientRow = d.competitors.find((x) => x.isClient);
+  const listedRows = d.competitors.filter((x) => !x.isClient && x.previous && !x.previousFrom).map((x) => x.name);
   const noSov = clientRow?.previous && clientRow.previous.sharePct == null;
   const listedOthers = (c.competitors ?? []).filter((x) => x.shownAs !== clientRow?.name).length;
   const competitorsNote = !isBenchmark || !competitorsCompared
     ? ""
+    : otherBrands && listedRows.length
+      ? ` Changes for ${brand} and the competitors the ${c.source} benchmark lists (${andList(listedRows)}) are from that benchmark${noSov ? `, which has no Share of Voice for ${brand}` : ""}. It has no figures for other brands, so theirs are from ${otherBrands.phrase}${otherBrands.inPeriod ? ", which is also part of this period" : ""}.`
     : otherBrands
       ? ` ${brand}'s changes are from its own figures in the ${c.source} benchmark${noSov ? `, which have no Share of Voice for ${brand}` : ""}. That benchmark has no figures for other brands, so theirs are from ${otherBrands.phrase}${otherBrands.inPeriod ? ", which is also part of this period" : ""}.`
       : !d.competitors.some((x) => !x.isClient && x.previous)
@@ -502,9 +510,16 @@ function answerSections({
                   <thead className="bg-[#FAF5F5]">
                     <tr>
                       <th className={th}>Prompt</th>
-                      {combinedThen && <th className={`${thR} whitespace-nowrap`}>{c.label} (All Platforms)</th>}
+                      {/* Wraps: on one line it pushed Copilot off the page (Yellowbrick, 2026-12-16). */}
+                      {combinedThen && (
+                        <th className={thEngine}>
+                          {c.label}
+                          <br />
+                          (All Platforms)
+                        </th>
+                      )}
                       {engineCols.map((e) => (
-                        <th key={e.platform} className={`${th} text-center`}>
+                        <th key={e.platform} className={thEngine}>
                           {e.label}
                         </th>
                       ))}
@@ -515,9 +530,9 @@ function answerSections({
                     {b.rows.slice(0, 12).map((m) => (
                       <tr key={m.text} className="border-t border-[#F0E6E6]">
                         <td className={td}>{m.text}</td>
-                        {combinedThen && <td className={tdR}>{m.previouslyTracked ? fmtEngine(m.previousBestRank) : "n/a"}</td>}
+                        {combinedThen && <td className={tdEngine}>{m.previouslyTracked ? fmtEngine(m.previousBestRank) : "n/a"}</td>}
                         {engineCols.map((e) => (
-                          <td key={e.platform} className={`${td} text-center tabular-nums`}>
+                          <td key={e.platform} className={tdEngine}>
                             <EngineMove cell={m.engines?.[e.platform]} showThen={engineThen} gain={b.title === "Rank Gains"} />
                           </td>
                         ))}
@@ -562,7 +577,15 @@ function answerSections({
             n={++counter.n}
             title={titled("Competitors")}
             sub={`The most mentioned brands in AI answers in ${P}${
-              competitorsCompared ? `, compared with ${c.phrase}${otherBrands ? ` for ${brand} and ${otherBrands.phrase} for the other brands` : ""}` : ""
+              competitorsCompared
+                ? `, compared with ${c.phrase}${
+                    otherBrands
+                      ? listedRows.length
+                        ? ` and, for brands it has no figures for, ${otherBrands.phrase}`
+                        : ` for ${brand} and ${otherBrands.phrase} for the other brands`
+                      : ""
+                  }`
+                : ""
             }.`}
           />
           {/* Share of voice sits under the trend chart; here only when there's no chart (it would push the table onto a second page) */}
