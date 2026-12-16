@@ -686,9 +686,11 @@ function answerSections({
                 <tbody>
                   {d.citations.ownPages.map((p) => (
                     <tr key={p.url} className="border-t border-[#F0E6E6]">
-                      <td className={td}>
+                      {/* The full address, not the title: the title is often only the site's name
+                          (every Alaco page read "alacoladder.com"), so the rows looked the same. */}
+                      <td className={`${td} wrap-anywhere`}>
                         <a href={p.url} className="underline" style={{ color: RED }}>
-                          {p.title ?? p.url}
+                          {p.url}
                         </a>
                       </td>
                       <td className={tdR}>{p.answers}</td>
