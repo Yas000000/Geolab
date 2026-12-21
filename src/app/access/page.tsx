@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
+import { NOT_SAMPLE } from "@/lib/sample-client";
 import { requireTeamPage } from "@/lib/viewer";
 import { CLIENT_TABS, cleanTabs } from "@/lib/auth";
 import { LocalTime, TeamAccess } from "@/components/access";
@@ -21,6 +22,7 @@ export default async function AccessPage() {
       select: { id: true, name: true, email: true, lastLoginAt: true, disabledAt: true, mustChangePassword: true, isAdmin: true },
     }),
     prisma.client.findMany({
+      where: NOT_SAMPLE, // the guide's sample client never gets a login (src/lib/sample-client.ts)
       orderBy: { name: "asc" },
       select: {
         id: true,

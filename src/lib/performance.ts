@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { NOT_SAMPLE } from "@/lib/sample-client";
 import { isLiveSearchModel, siteDomain, summarizeCitations } from "@/lib/citations";
 import { benchmarkPromptFigures, scoreMetrics, type ScoreMetrics } from "@/lib/monthly-report";
 
@@ -94,7 +95,7 @@ interface Point {
 
 export async function performanceData(): Promise<PerformanceData> {
   const clients = await prisma.client.findMany({
-    where: { archivedAt: null },
+    where: { archivedAt: null, ...NOT_SAMPLE },
     orderBy: { name: "asc" },
     select: {
       id: true,

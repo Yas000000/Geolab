@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireTeamPage } from "@/lib/viewer";
 import { CLIENT_DEFAULT_TABS, CLIENT_TABS, cleanTabs } from "@/lib/auth";
 import { ClientAccessEditor } from "@/components/access";
+import { SAMPLE_CLIENT_ID } from "@/lib/sample-client";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Client access · GEO Reporting Portal" };
@@ -14,6 +15,7 @@ export const metadata: Metadata = { title: "Client access · GEO Reporting Porta
 export default async function ClientAccessPage({ params }: PageProps<"/access/clients/[clientId]">) {
   await requireTeamPage();
   const { clientId } = await params;
+  if (clientId === SAMPLE_CLIENT_ID) notFound(); // the guide's sample client never gets a login
   const client = await prisma.client.findUnique({
     where: { id: clientId },
     select: {

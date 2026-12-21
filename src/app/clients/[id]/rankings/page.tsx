@@ -1043,11 +1043,18 @@ export default async function ClientRankingsPage({
           <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
             Top 10 per location, from each one&apos;s most recent crawl. Pick a location above for its full list and each
             competitor&apos;s rank crawl by crawl.
-            Competitors are detected automatically from run results; manage the tracked list in{" "}
-            <a href={`/clients/${id}/competitors`} className="underline">
-              Competitors
-            </a>
-            .
+            Competitors are detected automatically from run results
+            {viewer.sample ? (
+              "."
+            ) : (
+              <>
+                ; manage the tracked list in{" "}
+                <a href={`/clients/${id}/competitors`} className="underline">
+                  Competitors
+                </a>
+                .
+              </>
+            )}
           </p>
         </section>
 
@@ -1108,11 +1115,17 @@ export default async function ClientRankingsPage({
         <CompetitorTable data={data} platformFilter={platformFilter} limit={15} ownDomain={client.domain} />
         <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
           {data.headlineCrawl ? `From the most recent crawl (${data.headlineCrawl.date}). ` : ""}
-          Competitors are detected automatically from run results. Manage the tracked list in{" "}
-          <a href={`/clients/${id}/competitors`} className="underline">
-            Competitors
-          </a>
-          .
+          Competitors are detected automatically from run results.
+          {/* The public sample has no Competitors tab (src/lib/sample-client.ts). */}
+          {!viewer.sample && (
+            <>
+              {" "}Manage the tracked list in{" "}
+              <a href={`/clients/${id}/competitors`} className="underline">
+                Competitors
+              </a>
+              .
+            </>
+          )}
         </p>
       </section>
 

@@ -9,6 +9,7 @@ import { ArchivedBanner } from "@/components/client-lifecycle";
 import { PAGE_WIDTH } from "@/lib/page-width";
 import { getViewer } from "@/lib/viewer";
 import { ADMIN_TABS, homePath } from "@/lib/auth";
+import { SAMPLE_CLIENT_ID } from "@/lib/sample-client";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,28 @@ const getClientList = cache(async function getClientList() {
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const name = (await getClientList()).find((c) => c.id === id)?.name ?? "Client";
-  return { title: { template: `${name} · %s`, default: name } };
+  return {
+    title: { template: `${name} · %s`, default: name },
+    // The sample client's pages are public by link only (src/lib/sample-client.ts).
+    ...(id === SAMPLE_CLIENT_ID ? { robots: { index: false, follow: false } } : {}),
+  };
+}
+
+/** Above every page of the public sample client: its figures are made up (the user's request, 2026-12-21). */
+function SampleBanner({ name }: { name: string }) {
+  return (
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+      <p>
+        <span className="mr-2 rounded bg-amber-200 px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-900 dark:bg-amber-800 dark:text-amber-100">
+          Sample data
+        </span>
+        The figures for {name} and its competitors are made up, to show how the portal works.
+      </p>
+      <Link href="/guide" className="font-medium underline">
+        How to read these screens
+      </Link>
+    </div>
+  );
 }
 
 export default async function ClientLayout({
@@ -44,9 +66,9 @@ export default async function ClientLayout({
   const clients = await getClientList();
   const current = clients.find((c) => c.id === id);
   if (!current) notFound();
-  // The switcher lists active clients only, plus this one when it's archived.
+  // The switcher lists active clients only, plus this one when it's archived. Never the sample.
   const switcherClients = clients
-    .filter((c) => !c.archivedAt || c.id === id)
+    .filter((c) => (!c.archivedAt || c.id === id) && c.id !== SAMPLE_CLIENT_ID)
     .map((c) => ({
       id: c.id,
       name: c.archivedAt ? `${c.name} (archived)` : c.name,
@@ -81,6 +103,7 @@ export default async function ClientLayout({
           {isTeam && current.archivedAt && (
             <ArchivedBanner clientId={id} name={current.name} archivedAt={current.archivedAt.toISOString()} />
           )}
+          {viewer.sample && <SampleBanner name={current.name} />}
           {children}
         </div>
       </div>

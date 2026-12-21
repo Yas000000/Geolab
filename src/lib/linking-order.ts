@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { NOT_SAMPLE } from "@/lib/sample-client";
 import { siteDomain } from "@/lib/citations";
 import { backlinkRows, latestCrawl, livePlatforms, locationScopes, pageKey } from "@/lib/backlink-targets";
 import { readRange, writeCells } from "@/lib/google-sheets";
@@ -111,7 +112,7 @@ type PortalClient = Awaited<ReturnType<typeof portalClients>>[number];
 
 async function portalClients() {
   return prisma.client.findMany({
-    where: { archivedAt: null },
+    where: { archivedAt: null, ...NOT_SAMPLE },
     orderBy: { name: "asc" },
     select: {
       id: true,

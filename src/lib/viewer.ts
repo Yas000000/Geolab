@@ -1,7 +1,9 @@
 import { cache } from "react";
-import { cookies } from "next/headers";
+import { timingSafeEqual } from "node:crypto";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { SESSION_COOKIE, clientMayOpen, homePath, sessionViewer, type ClientTab, type Viewer } from "@/lib/auth";
+import { SAMPLE_HEADER, sampleKey, sampleViewer } from "@/lib/sample-client";
 
 /**
  * Who is signed in, for pages and route handlers. src/proxy.ts already turns away
@@ -10,9 +12,20 @@ import { SESSION_COOKIE, clientMayOpen, homePath, sessionViewer, type ClientTab,
  */
 
 export const getViewer = cache(async (): Promise<Viewer | null> => {
+  // The public sample client's pages and the guide (src/lib/sample-client.ts): src/proxy.ts marks
+  // those requests, and they're shown as the sample's read-only login whoever is signed in.
+  if (isSampleRequest((await headers()).get(SAMPLE_HEADER))) return sampleViewer();
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   return sessionViewer(token);
 });
+
+function isSampleRequest(value: string | null): boolean {
+  const key = sampleKey();
+  if (!value || !key) return false;
+  const got = Buffer.from(value);
+  const want = Buffer.from(key);
+  return got.length === want.length && timingSafeEqual(got, want);
+}
 
 /** For route handlers: the team viewer, or the reply to send instead. */
 export async function requireTeam(): Promise<Viewer | Response> {

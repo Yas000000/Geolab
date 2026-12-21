@@ -69,6 +69,8 @@ export interface Viewer {
   allowedTabs: ClientTab[];
   mustChangePassword: boolean;
   isAdmin: boolean; // a team login with the admin-only pages
+  // A visitor to the public sample client's pages or the guide, with no login (src/lib/sample-client.ts).
+  sample?: boolean;
 }
 
 /** A session's database id: the sha256 of its cookie token. */

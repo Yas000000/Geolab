@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { cleanTabs, sameEmail } from "@/lib/auth";
 import { requireTeam } from "@/lib/viewer";
+import { NOT_SAMPLE } from "@/lib/sample-client";
 import { generatePassword, hashPassword } from "@/lib/password";
 
 export const runtime = "nodejs";
@@ -44,8 +45,9 @@ export async function POST(request: Request): Promise<Response> {
 
   if (body.role === "CLIENT") {
     const clientId = typeof body.clientId === "string" ? body.clientId : "";
-    const client = await prisma.client.findUnique({
-      where: { id: clientId },
+    // The guide's sample client never gets a login (src/lib/sample-client.ts).
+    const client = await prisma.client.findFirst({
+      where: { AND: [{ id: clientId }, NOT_SAMPLE] },
       select: { name: true, login: { select: { id: true } } },
     });
     if (!client) return Response.json({ error: "Client not found." }, { status: 404 });

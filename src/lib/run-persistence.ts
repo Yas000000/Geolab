@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { NOT_SAMPLE } from "@/lib/sample-client";
 import { Platform, RunStatus } from "@/generated/prisma/client";
 import { PLATFORM_MAP, mapSentiment, type PipelineSentiment } from "@/lib/geo-platform-map";
 import { resolveExtractedBrands } from "@/lib/brand-resolution";
@@ -65,7 +66,8 @@ export async function findOrCreateClient(
   extra?: { schedule?: ScheduleValue; ga4PropertyId?: string; gscSiteUrl?: string },
 ) {
   const existing = await prisma.client.findFirst({
-    where: { name: { equals: name, mode: "insensitive" } },
+    // Never the guide's sample client, even when a real client is added with its name.
+    where: { name: { equals: name, mode: "insensitive" }, ...NOT_SAMPLE },
   });
   // Adding an archived client again restores it, history and all, rather than
   // running against a client the list hides.

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { NOT_SAMPLE } from "@/lib/sample-client";
 import { StatusPill } from "@/components/status-pill";
 import { LocalDay, RestoreButton } from "@/components/client-lifecycle";
 import { requireTeamPage } from "@/lib/viewer";
@@ -27,6 +28,7 @@ export const dynamic = "force-dynamic";
 
 async function getClients() {
   return prisma.client.findMany({
+    where: NOT_SAMPLE, // the guide's sample client (src/lib/sample-client.ts)
     orderBy: { name: "asc" },
     select: {
       id: true,
