@@ -6,6 +6,11 @@ const INPUT =
   "mt-1 block w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100";
 const BUTTON =
   "inline-flex w-full items-center justify-center rounded-full bg-zinc-950 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200";
+// The sign-in page's look (2026-12-21): taller fields and the brand red button.
+const BRAND_INPUT =
+  "mt-1.5 block w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 shadow-sm transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100";
+const BRAND_BUTTON =
+  "inline-flex w-full items-center justify-center rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60";
 const ERROR =
   "rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-300";
 
@@ -25,7 +30,8 @@ async function post(url: string, body: unknown): Promise<{ ok: boolean; data: Re
   return { ok: res.ok, data };
 }
 
-export function LoginForm({ next }: { next: string | null }) {
+export function LoginForm({ next, brand = false }: { next: string | null; brand?: boolean }) {
+  const input = brand ? BRAND_INPUT : INPUT;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -55,7 +61,7 @@ export function LoginForm({ next }: { next: string | null }) {
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className={INPUT}
+          className={input}
         />
       </label>
       <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">
@@ -66,11 +72,11 @@ export function LoginForm({ next }: { next: string | null }) {
           required
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className={INPUT}
+          className={input}
         />
       </label>
       {error && <div className={ERROR}>{error}</div>}
-      <button type="submit" disabled={busy} className={BUTTON}>
+      <button type="submit" disabled={busy} className={brand ? BRAND_BUTTON : BUTTON}>
         {busy ? "Signing in…" : "Sign in"}
       </button>
     </form>

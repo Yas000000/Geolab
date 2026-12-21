@@ -143,6 +143,25 @@
   }
 }
 
+/* The sign-in page's platform marks drift up and down (login-art.tsx, 2026-12-21). Still when
+   the computer is set to reduce motion. */
+@utility drift {
+  animation: drift 6s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes drift {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
 /* Bars grow from their baseline once (the Dashboard tab, 2026-12-09): grow-bar upward,
    grow-bar-x from the left. Off for reduced motion and in print, like draw-line. */
 @utility grow-bar {
