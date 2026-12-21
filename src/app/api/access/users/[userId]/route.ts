@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { cleanTabs, sameEmail } from "@/lib/auth";
 import { requireTeam } from "@/lib/viewer";
 import { generatePassword, hashPassword } from "@/lib/password";
+import { sendEmail } from "@/lib/email";
+import { loginEmail } from "@/lib/login-email";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,6 +16,7 @@ interface PatchBody {
   allowedTabs?: unknown; // client logins only
   disabled?: unknown;
   resetPassword?: unknown;
+  emailLogin?: unknown; // with resetPassword: email the new password (the Access page's switch, off by default)
   admin?: unknown; // team logins only; only an admin may change it
 }
 
@@ -21,13 +24,18 @@ const ADMIN_ONLY = "Only an admin can change an admin's login.";
 
 /**
  * Access page: changes one login. A password reset returns the new generated password
- * once; a reset or turning a login off also signs it out everywhere.
+ * once; a reset or turning a login off also signs it out everywhere. A reset with
+ * emailLogin: true also emails the new password (src/lib/login-email.ts); the reset stands
+ * even if the email fails, and the reply says how it went.
  */
 export async function PATCH(request: Request, ctx: RouteContext<"/api/access/users/[userId]">): Promise<Response> {
   const viewer = await requireTeam();
   if (viewer instanceof Response) return viewer;
   const { userId } = await ctx.params;
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true, email: true, isAdmin: true } });
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, role: true, email: true, isAdmin: true, client: { select: { name: true } } },
+  });
   if (!user) return Response.json({ error: "Login not found." }, { status: 404 });
   // Otherwise a team member could reset an admin's password and sign in as them.
   if (user.isAdmin && !viewer.isAdmin) return Response.json({ error: ADMIN_ONLY }, { status: 403 });
@@ -88,6 +96,19 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/access/use
     prisma.user.update({ where: { id: user.id }, data }),
     ...(signOut ? [prisma.session.deleteMany({ where: { userId: user.id } })] : []),
   ]);
+  if (password && body.emailLogin === true) {
+    const sent = await sendEmail(
+      loginEmail({
+        to: data.email ?? user.email,
+        password,
+        role: user.role,
+        kind: "reset",
+        clientName: user.client?.name,
+        setUpBy: { name: viewer.name, email: viewer.email },
+      }),
+    );
+    return Response.json(sent.ok ? { ok: true, password, emailed: true } : { ok: true, password, emailed: false, emailError: sent.error });
+  }
   return Response.json({ ok: true, password });
 }
 
