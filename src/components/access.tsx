@@ -35,8 +35,51 @@ export function LocalTime({ iso }: { iso: string | null }) {
   );
 }
 
-/** A generated password, shown once with a Copy button. */
-export function PasswordReveal({ email, password, note }: { email: string; password: string; note: string }) {
+/** How the login email went, when the "Email them their login" switch was on. */
+export type MailResult = { sent: true } | { sent: false; error: string };
+
+function mailResultOf(data: Record<string, unknown>): MailResult | undefined {
+  if (data.emailed === true) return { sent: true };
+  if (data.emailed === false) return { sent: false, error: typeof data.emailError === "string" ? data.emailError : "unknown error" };
+  return undefined;
+}
+
+/**
+ * The "Email them their login" switch (the user's request, 2026-12-21): off by default, and
+ * back off after each login, so nothing is emailed unless it's switched on that time.
+ */
+function EmailSwitch({ on, onChange, disabled }: { on: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
+  return (
+    <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+      <input
+        type="checkbox"
+        role="switch"
+        checked={on}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        className="peer sr-only"
+      />
+      <span
+        aria-hidden="true"
+        className="relative inline-flex h-5 w-9 flex-none items-center rounded-full bg-zinc-300 transition-colors peer-checked:bg-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-zinc-900/30 peer-focus-visible:ring-offset-1 after:absolute after:left-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:after:translate-x-4 dark:bg-zinc-700 dark:peer-checked:bg-emerald-500"
+      />
+      Email them their login
+    </label>
+  );
+}
+
+/** A generated password, shown once with a Copy button, and whether it was emailed. */
+export function PasswordReveal({
+  email,
+  password,
+  note,
+  mail,
+}: {
+  email: string;
+  password: string;
+  note: string;
+  mail?: MailResult;
+}) {
   const [copied, setCopied] = useState(false);
   async function copy() {
     try {
@@ -59,6 +102,16 @@ export function PasswordReveal({ email, password, note }: { email: string; passw
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
+      {mail?.sent && (
+        <p className="mt-2 font-medium">
+          Emailed to {email} with the sign-in address. Replies come to you.
+        </p>
+      )}
+      {mail && !mail.sent && (
+        <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          The login was created, but the email didn&apos;t go out ({mail.error}). Copy the password and send it yourself.
+        </p>
+      )}
       <p className="mt-2 text-xs">Copy it now: it isn&apos;t stored and won&apos;t be shown again. {note}</p>
     </div>
   );
@@ -91,18 +144,20 @@ export function TeamAccess({
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [revealed, setRevealed] = useState<{ email: string; password: string } | null>(null);
+  const [revealed, setRevealed] = useState<{ email: string; password: string; mail?: MailResult } | null>(null);
+  const [emailLogin, setEmailLogin] = useState(false);
 
   async function add(e: FormEvent) {
     e.preventDefault();
     setBusy("add");
     setError(null);
-    const { ok, data } = await call("POST", "/api/access/users", { role: "TEAM", name, email });
+    const { ok, data } = await call("POST", "/api/access/users", { role: "TEAM", name, email, emailLogin });
     setBusy(null);
     if (!ok) return setError(errorOf(data));
-    setRevealed({ email: email.trim().toLowerCase(), password: String(data.password) });
+    setRevealed({ email: email.trim().toLowerCase(), password: String(data.password), mail: mailResultOf(data) });
     setName("");
     setEmail("");
+    setEmailLogin(false);
   }
 
   async function act(m: TeamMember, action: "reset" | "toggle" | "remove" | "admin") {
@@ -206,6 +261,9 @@ export function TeamAccess({
             className={`mt-1 ${INPUT}`}
           />
         </label>
+        <div className="flex h-[2.125rem] items-center">
+          <EmailSwitch on={emailLogin} onChange={setEmailLogin} disabled={busy !== null} />
+        </div>
         <button type="submit" disabled={busy !== null || !email.trim()} className={BTN_PRIMARY}>
           {busy === "add" ? "Adding…" : "+ Add team member"}
         </button>
@@ -215,7 +273,12 @@ export function TeamAccess({
         <PasswordReveal
           email={revealed.email}
           password={revealed.password}
-          note="Send it to them; they'll choose their own password when they first sign in."
+          mail={revealed.mail}
+          note={
+            revealed.mail?.sent
+              ? "They'll choose their own password when they first sign in."
+              : "Send it to them; they'll choose their own password when they first sign in."
+          }
         />
       )}
     </div>
@@ -245,7 +308,8 @@ export function ClientAccessEditor({
   const [chosen, setChosen] = useState<Set<string>>(new Set(login ? login.allowedTabs : defaultTabs));
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [revealed, setRevealed] = useState<{ email: string; password: string } | null>(null);
+  const [revealed, setRevealed] = useState<{ email: string; password: string; mail?: MailResult } | null>(null);
+  const [emailLogin, setEmailLogin] = useState(false);
 
   const tabsInOrder = tabs.map((t) => t.segment).filter((s) => chosen.has(s));
   const changed =
@@ -269,10 +333,11 @@ export function ClientAccessEditor({
       clientId: client.id,
       email,
       allowedTabs: tabsInOrder,
+      emailLogin,
     });
     setBusy(null);
     if (!ok) return setError(errorOf(data));
-    setRevealed({ email: email.trim().toLowerCase(), password: String(data.password) });
+    setRevealed({ email: email.trim().toLowerCase(), password: String(data.password), mail: mailResultOf(data) });
   }
 
   async function save(e: FormEvent) {
@@ -308,7 +373,12 @@ export function ClientAccessEditor({
         <PasswordReveal
           email={revealed.email}
           password={revealed.password}
-          note="Send it to the client with the portal's address. You can reset it here any time."
+          mail={revealed.mail}
+          note={
+            revealed.mail?.sent
+              ? "You can reset it here any time."
+              : "Send it to the client with the portal's address. You can reset it here any time."
+          }
         />
         <button type="button" onClick={() => window.location.reload()} className={`mt-4 ${BTN_PRIMARY}`}>
           Done
@@ -373,6 +443,12 @@ export function ClientAccessEditor({
         </div>
       </fieldset>
 
+      {!login && (
+        <div className="mt-5">
+          <EmailSwitch on={emailLogin} onChange={setEmailLogin} disabled={busy !== null} />
+        </div>
+      )}
+
       <div className="mt-5 flex flex-wrap items-center gap-3">
         {login ? (
           <button type="submit" disabled={busy !== null || !changed} className={BTN_PRIMARY}>
@@ -383,7 +459,13 @@ export function ClientAccessEditor({
             {busy === "create" ? "Creating…" : "Create login"}
           </button>
         )}
-        {!login && <span className="text-xs text-zinc-500 dark:text-zinc-400">A password is generated for you to send them.</span>}
+        {!login && (
+          <span className="text-xs text-zinc-500 dark:text-zinc-400">
+            {emailLogin
+              ? "A password is generated and emailed to them with the sign-in address."
+              : "A password is generated for you to send them."}
+          </span>
+        )}
       </div>
 
       {login && (

@@ -15,6 +15,9 @@ export interface OutgoingEmail {
   subject: string;
   html: string;
   text: string;
+  // Where a reply goes (the login email: the team member who set the login up). Without
+  // it, replies go to the portal's sending address, which nobody reads.
+  replyTo?: string;
   // Resend sends one email per key within 24 hours, so a job the queue delivers twice
   // can't email twice.
   idempotencyKey?: string;
@@ -45,7 +48,14 @@ export async function sendEmail(email: OutgoingEmail): Promise<SendEmailResult> 
         "Content-Type": "application/json",
         ...(email.idempotencyKey ? { "Idempotency-Key": email.idempotencyKey } : {}),
       },
-      body: JSON.stringify({ from: EMAIL_FROM, to: email.to, subject: email.subject, html: email.html, text: email.text }),
+      body: JSON.stringify({
+        from: EMAIL_FROM,
+        to: email.to,
+        subject: email.subject,
+        html: email.html,
+        text: email.text,
+        ...(email.replyTo ? { reply_to: email.replyTo } : {}),
+      }),
       signal: AbortSignal.timeout(15_000),
     });
     const body = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
@@ -97,12 +107,19 @@ export function emailTime(d: Date): string {
   return `${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "UTC" })} UTC`;
 }
 
-/** The plain look every portal email shares: a short heading, the body, a footer line. */
-export function emailLayout(heading: string, bodyHtml: string): string {
+/**
+ * The plain look every portal email shares: a short heading, the body, a footer line. The
+ * footer defaults to the team alerts' line; an email to someone else passes its own.
+ */
+export function emailLayout(
+  heading: string,
+  bodyHtml: string,
+  footer = "Sent by the GEO reporting portal to its team logins.",
+): string {
   return `<!doctype html><html><body style="margin:0;padding:24px;background:#f6f6f7;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#1a1a1a;font-size:14px;line-height:1.5">
 <div style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:8px;padding:24px;border-top:4px solid #ec1912">
 <h1 style="margin:0 0 16px;font-size:18px;font-weight:600">${escapeHtml(heading)}</h1>
 ${bodyHtml}
-<p style="margin:24px 0 0;font-size:12px;color:#6b6b6b">Sent by the GEO reporting portal to its team logins.</p>
+<p style="margin:24px 0 0;font-size:12px;color:#6b6b6b">${escapeHtml(footer)}</p>
 </div></body></html>`;
 }
